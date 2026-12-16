@@ -1,4 +1,4 @@
-﻿import service from './service';
+import service from './service';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import { Document, patchDocument, PatchType, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, ExternalHyperlink, HeadingLevel, WidthType, LevelFormat, AlignmentType, type IParagraphOptions, type IRunOptions } from 'docx';
@@ -46,7 +46,7 @@ export async function buildDocumentExport(name:string,chapters:any[],htmlMap:Rec
   flush();return result;
  }
  const body:Block[]=[];const printDoc=new DOMParser().parseFromString('<article></article>','text/html');const article=printDoc.querySelector('article')!;const title=printDoc.createElement('h1');title.textContent=name;title.setAttribute('data-document-title','true');article.append(title);
- async function visit(nodes:any[],depth=1){for(const node of nodes){const title=String(node.title||'');if(word)body.push(new Paragraph({text:title,style:'Heading'+Math.min(depth,9),...(body.length===0?{pageBreakBefore:false}:{})}));const heading=printDoc.createElement('h'+Math.min(depth,6));heading.textContent=title;heading.setAttribute('data-chapter-level',String(Math.min(depth,9)));article.append(heading);
+ async function visit(nodes:any[],depth=1){for(const node of nodes){const title=String(node.title||'');if(word)body.push(new Paragraph({text:title,style:'Heading'+Math.min(depth,9),numbering:false,...(body.length===0?{pageBreakBefore:false}:{})}));const heading=printDoc.createElement('h'+Math.min(depth,6));heading.textContent=title;heading.setAttribute('data-chapter-level',String(Math.min(depth,9)));article.append(heading);
  const raw=htmlMap[String(node.id)]??await marked.parse(node.content||'',{gfm:true});const content=new DOMParser().parseFromString(DOMPurify.sanitize(raw,{ADD_ATTR:['data-export-src']}),'text/html');if(word)body.push(...blocks(content.body));for(const child of Array.from(content.body.childNodes))article.append(printDoc.importNode(child,true));await visit(node.children||[],depth+1);}}
  await visit(chapters);
  const standaloneDocument=()=>new Document({

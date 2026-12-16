@@ -1,4 +1,4 @@
-﻿process.on('uncaughtException',error=>{console.error(error.stack?.replace(/data:text\/javascript;base64,[^\s)]+/g,'[bundled test]')||error.message);process.exit(1)});
+process.on('uncaughtException',error=>{console.error(error.stack?.replace(/data:text\/javascript;base64,[^\s)]+/g,'[bundled test]')||error.message);process.exit(1)});
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import {createRequire} from 'node:module';
@@ -32,4 +32,16 @@ const templateText=(await mammoth.extractRawText({buffer:templateBuffer})).value
 assert.match(templateText,/Template export test/);assert.match(templateText,/Nested content/);assert.ok(!templateText.includes('{content}'));assert.ok(!templateText.includes('{name}'));
 const {unzipSync,strFromU8}=require('fflate');const parts=unzipSync(templateBuffer);const xml=strFromU8(parts['word/document.xml']);const styles=strFromU8(parts['word/styles.xml']);
 assert.match(xml,/w:pStyle w:val="Heading1"/);assert.match(styles,/w:styleId="Heading1"/);assert.match(xml,/w:pgMar/);assert.match(xml,/w:footerReference/);assert.match(xml,/TOC/);assert.match(xml,/w:drawing/);assert.match(xml,/w:tbl/);assert.match(strFromU8(parts['word/settings.xml']),/updateFields/);
+// Template heading styles carry automatic chapter numbering; exported titles already include it.
+const numbered=await buildDocumentExport('Numbering regression',[{id:'n1',title:'Chapter 3 Design',children:[{id:'n2',title:'3.1 Login flow',children:[{id:'n3',title:'3.1.1 Details',content:'<ol><li>First</li><li>Second</li></ol>'}]}]}]);
+const numberedBlob=await fillWordTemplate(templateBytes,'Numbering regression',numbered);
+const numberedParts=unzipSync(new Uint8Array(await numberedBlob.arrayBuffer()));
+const numberedDoc=new dom.window.DOMParser().parseFromString(strFromU8(numberedParts['word/document.xml']),'application/xml');
+const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const paragraphs=[...numberedDoc.getElementsByTagNameNS(w,'p')];
+const headings=paragraphs.filter(p=>[...p.getElementsByTagNameNS(w,'pStyle')].some(s=>/^Heading[1-9]$/.test(s.getAttributeNS(w,'val'))));
+const exportedHeadings=headings.filter(p=>/Chapter 3 Design|3\.1 Login flow|3\.1\.1 Details/.test(p.textContent));
+assert.equal(exportedHeadings.length,3);
+for(const heading of exportedHeadings){assert.equal(heading.getElementsByTagNameNS(w,'numId')[0]?.getAttributeNS(w,'val'),'0','explicitly suppress inherited template numbering');}
+assert.ok(paragraphs.some(p=>[...p.getElementsByTagNameNS(w,'numId')].some(n=>Number(n.getAttributeNS(w,'val'))>0)),'body list numbering must remain enabled');
 for(const artifact of artifacts)await fs.unlink(artifact);dom.window.close();console.log('Passed: local DOC/Markdown parsing, review confirmation/filtering/retry, reasoning suppression and rich DOCX export with nested chapter order.');
