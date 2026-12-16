@@ -7,7 +7,7 @@
 ## Windows x64
 
 在 Windows 运行 `npm run package:win`。
-输出：`.release/win-x64/GenRev-win-x64-setup-0.1.0.exe`。
+输出：`.release/win-x64/LynxCodeDocs-windows-x64-setup-0.1.0.exe`。
 NSIS 支持选择安装路径，不需要管理员权限；卸载保留本地文档。
 
 ## macOS arm64 / x64
@@ -19,6 +19,6 @@ NSIS 支持选择安装路径，不需要管理员权限；卸载保留本地文
 
 GitHub Actions 提供手动工作流，分别在原生 Windows、Apple Silicon Mac 和 Intel Mac 上构建、运行打包后加载测试，并上传安装包及 SHA256。默认未签名，仅用于测试；不自动发布 Release。
 
-Windows 包可使用 `.release/win-x64/win-unpacked/GenRev.exe --smoke-test` 检查打包后的应用加载。Mac 必须在对应架构上执行加载及安装验证；跨架构构建成功不能代替真机测试。
+Windows 包可使用 `.release/win-x64/win-unpacked/LynxCodeDocs.exe --smoke-test` 检查打包后的应用加载。Mac 必须在对应架构上执行加载及安装验证；跨架构构建成功不能代替真机测试。
 
 浏览器和桌面应用的本地数据独立。安装包测试使用临时数据目录，不读取现有文档或 API Key。

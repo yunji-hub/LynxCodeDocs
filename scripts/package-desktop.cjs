@@ -21,10 +21,10 @@ if (platform === 'win' && process.platform !== 'win32') throw new Error('Build a
  await fs.copyFile(path.join(root,'LICENSE'),path.join(stage,'LICENSE'));
  await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({name:pkg.name,version:pkg.version,main:pkg.main,description:pkg.description,author:pkg.author,license:pkg.license},null,2));
  const config = {
-  appId:'org.genrev.desktop',productName:'GenRev',electronVersion:require('electron/package.json').version,
+  appId:'org.genrev.desktop',productName:'LynxCodeDocs',electronVersion:require('electron/package.json').version,
   asar:true,npmRebuild:false,directories:{app:stage,output:path.join(root,'.release',platform+'-'+arch),buildResources:path.join(root,'electron/build')},
   files:['dist/**/*','electron/main.cjs','electron/build/icon.png','package.json','LICENSE'],
-  artifactName:'GenRev-'+platform+'-${arch}-setup-${version}.${ext}',
+  artifactName:'LynxCodeDocs-'+(platform==='win'?'windows':'mac')+'-${arch}-setup-${version}.${ext}',
   win:{icon:path.join(root,'electron/build/icon.ico'),target:[{target:'nsis',arch:[arch]}]},
   nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:true,createStartMenuShortcut:true,deleteAppDataOnUninstall:false},
   mac:{icon:path.join(root,'electron/build/icon.png'),target:[{target:'dmg',arch:[arch]}],category:'public.app-category.productivity',hardenedRuntime:true,notarize:!!process.env.APPLE_ID || !!process.env.APPLE_API_KEY},
