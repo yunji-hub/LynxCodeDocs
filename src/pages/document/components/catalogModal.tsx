@@ -582,7 +582,7 @@ const CatalogModal: React.FC<CatalogModalProps> = ({ open, onCancel, onSave, onR
             </>)}
         </div>}>
       <div style={{ padding: '8px 0' }}>
-        <div style={{ maxHeight: '500px', overflowY: 'auto', border: '1px solid #d9d9d9', borderRadius: 8, padding: 20, background: '#fafafa', marginBottom: 24 }}>
+        <div className="document-catalog-panel">
           <div style={{ marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #f0f0f0' }}>
             {isEditingDocName ? (<div ref={editingContainerRef} className="flex items-center gap-2">
                 <Input value={editingDocName} onChange={(e) => setEditingDocName(normalizeDocumentName(e.target.value))} onPressEnter={handleConfirmDocNameEdit} autoFocus placeholder={t("请输入文档名称")} maxLength={DOCUMENT_NAME_MAX_LENGTH} showCount/>
@@ -651,7 +651,7 @@ const CatalogModal: React.FC<CatalogModalProps> = ({ open, onCancel, onSave, onR
             fontWeight: 500,
             color: '#262626'
         }}>{t("要求（可选）")}</div>
-          <Input.TextArea rows={4} placeholder={t("请输入对目录生成的具体要求，例如：需要包含技术架构、核心流程等")} value={requirement} onChange={(e) => setRequirement(e.target.value)} style={{ borderRadius: 8 }}/>
+          <Input.TextArea rows={3} placeholder={t("请输入对目录生成的具体要求，例如：需要包含技术架构、核心流程等")} value={requirement} onChange={(e) => setRequirement(e.target.value)} style={{ borderRadius: 8 }}/>
         </div>
       </div>
     </Modal>);

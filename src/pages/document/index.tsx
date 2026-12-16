@@ -1,3 +1,4 @@
+import { hasModelConfiguration } from '@/local/model';
 import { t, useLanguage } from '@/local/i18n';
 import React, { useEffect, useMemo, useState } from 'react';
 import { App, Table, Button, Space, Popconfirm, Tag, Input, Modal, Form, Select, Upload, Divider } from 'antd';
@@ -608,6 +609,16 @@ const DocumentModule: React.FC = () => {
           <Space>
             {viewMode === 'document' ? (<>
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => {
+                if (!hasModelConfiguration()) {
+                    modal.confirm({
+                        title: t('请先配置模型'),
+                        content: t('请先配置模型服务商、模型及必要的 API Key，再开始创建文档。'),
+                        okText: t('前往设置'),
+                        cancelText: t('取消'),
+                        onOk: () => window.dispatchEvent(new Event('genrev-open-settings')),
+                    });
+                    return;
+                }
                 setSelectedDocumentForEdit(null);
                 setCreateModalOpen(true);
             }}>{t("创建文档")}</Button>

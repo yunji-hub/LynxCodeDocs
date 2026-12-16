@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, Input, Select, Button, Tooltip, App } from 'antd';
 import { Gear, GearSix, Globe, MoonStars, Sun, Sparkle, Robot, Key, ArrowSquareOut, Check, X, Link } from '@phosphor-icons/react';
 import { PROVIDER_LIST, CUSTOM_URL_PROVIDERS, readSettings, readProvider, selectProvider, saveProvider, getProviderModels } from '@/local/model';
@@ -24,6 +24,7 @@ export default function Settings(){
  const saveKey=()=>{saveProvider(provider,{apiKey:apiKey.trim()});setApiKey(apiKey.trim());setRevision(v=>v+1);message.success(t('API Key 已保存'));};
  const saveBaseUrl=()=>{try{const url=new URL(baseUrl);if(!['http:','https:'].includes(url.protocol))throw new Error();saveProvider(provider,{baseUrl:baseUrl.trim().replace(/\/+$/,'')});setRevision(v=>v+1);}catch{message.error(t('请输入有效的接口地址'));}};
  const openSettings=()=>{const name=readSettings().provider;const config=readProvider(name);setProvider(name);setModel(config.model);setApiKey(config.apiKey);setBaseUrl(config.baseUrl);setOpen(true);};
+ useEffect(()=>{window.addEventListener('genrev-open-settings',openSettings);return()=>window.removeEventListener('genrev-open-settings',openSettings);},[]);
  const options=models.map(m=>({value:m.name,label:m.label||m.name}));if(!options.some(m=>m.value===model))options.unshift({value:model,label:model||t('暂无可用模型')});
  return <><Tooltip title={t('系统设置')}><button className="settings-trigger" aria-label={t('系统设置')} onClick={openSettings}><Gear size={21} weight="regular"/></button></Tooltip>
  <Modal open={open} onCancel={()=>setOpen(false)} footer={null} width={680} centered className="system-settings-modal" closeIcon={<X size={20}/>} title={<div className="settings-heading"><span className="settings-heading-icon"><GearSix size={23}/></span><div><h2>{t('系统设置')}</h2><p>{t('配置模型服务商、语言与外观')}</p></div></div>}>

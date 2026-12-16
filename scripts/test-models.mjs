@@ -4,6 +4,17 @@ const memory=new Map();globalThis.localStorage={getItem:k=>memory.get(k)||null,s
 const compiled=await build({entryPoints:['src/local/model.ts'],bundle:true,platform:'node',format:'esm',write:false});
 const model=await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 assert.equal(model.PROVIDER_LIST.length,14);
+assert.equal(model.hasModelConfiguration(),false,'new users must configure a provider before creating documents');
+const base={provider:'Deepseek',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-chat',apiKey:''};
+assert.equal(model.hasModelConfiguration(base),false);
+assert.equal(model.hasModelConfiguration({...base,apiKey:'test-key'}),true);
+assert.equal(model.hasModelConfiguration({...base,apiKey:'   '}),false);
+assert.equal(model.hasModelConfiguration({...base,provider:'Ollama',baseUrl:'http://localhost:11434'}),true);
+assert.equal(model.hasModelConfiguration({...base,provider:'LMStudio',baseUrl:'http://localhost:1234'}),true);
+assert.equal(model.hasModelConfiguration({...base,provider:'OpenAILike'}),true);
+assert.equal(model.hasModelConfiguration({...base,provider:'Ollama',model:'  '}),false);
+assert.equal(model.hasModelConfiguration({...base,apiKey:'test',baseUrl:'invalid'}),false);
+
 model.selectProvider('Deepseek');model.saveProvider('Deepseek',{apiKey:'deepseek-key',model:'new-model-not-in-catalog'});
 model.selectProvider('OpenAI');model.saveProvider('OpenAI',{apiKey:'openai-key',model:'custom-openai'});
 model.selectProvider('Deepseek');assert.equal(model.readConfig().apiKey,'deepseek-key');assert.equal(model.readConfig().model,'new-model-not-in-catalog');

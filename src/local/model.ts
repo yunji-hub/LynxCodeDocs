@@ -18,6 +18,11 @@ export function readProvider(provider:string){return readSettings().providers[pr
 export function selectProvider(provider:string){const settings=readSettings();settings.provider=provider;settings.providers[provider]??=readProvider(provider);localStorage.setItem('genrev-model-settings',JSON.stringify(settings));}
 export function saveProvider(provider:string,patch:Partial<Omit<ModelConfig,'provider'>>){const settings=readSettings();settings.providers[provider]={...readProvider(provider),...patch};localStorage.setItem('genrev-model-settings',JSON.stringify(settings));}
 export function readConfig():ModelConfig {const provider=readSettings().provider;return {provider,...readProvider(provider)}}
+export function hasModelConfiguration(config:ModelConfig=readConfig()):boolean {
+ if(!config.model?.trim() || !config.baseUrl?.trim())return false;
+ try{if(!['http:','https:'].includes(new URL(config.baseUrl).protocol))return false;}catch{return false;}
+ return CUSTOM_URL_PROVIDERS.includes(config.provider||'OpenAILike') || !!config.apiKey?.trim();
+}
 export function saveConfig(config:ModelConfig){const provider=config.provider||'OpenAILike';selectProvider(provider);saveProvider(provider,config)}
 export function providerBase(provider:string,baseUrl:string){const base=baseUrl.replace(/\/+$/,'');return provider==='LMStudio'&&!base.endsWith('/v1')?base+'/v1':base;}
 export async function getProviderModels(provider:string):Promise<ModelInfo[]>{

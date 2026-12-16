@@ -21,7 +21,7 @@ const {act}=React;const root=createRoot(document.getElementById('root'));const f
 await act(async()=>{root.render(React.createElement(App,null,React.createElement(Header)));await flush();});
 const click=async element=>{assert.ok(element,'Expected control');await act(async()=>{element.dispatchEvent(new MouseEvent('click',{bubbles:true}));await flush();});};
 const fill=async(element,value)=>{await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,value);element.dispatchEvent(new Event('input',{bubbles:true}));await flush();});};
-await click(document.querySelector('.settings-trigger'));
+await act(async()=>{window.dispatchEvent(new Event('genrev-open-settings'));await flush();});
 const dialog=document.querySelector('[role="dialog"]');assert.ok(dialog);const input=document.querySelector('#custom-model-id');await fill(input,'brand-new-custom-model');await fill(document.querySelector('#provider-api-key'),'unsaved-draft');
 await click(document.querySelector('.settings-quick-controls button'));assert.equal(localStorage.getItem('genrev-language'),'en');assert.equal(document.querySelector('[role="dialog"]'),dialog,'language switching must keep the same dialog mounted');assert.equal(document.querySelector('#custom-model-id'),input);assert.equal(input.value,'brand-new-custom-model');assert.ok(dialog.textContent.includes('Current model'));assert.equal(document.querySelector('#provider-api-key').value,'unsaved-draft');
 await click(document.querySelector('[aria-label="Switch to dark mode"]'));assert.equal(document.documentElement.dataset.theme,'dark');assert.equal(document.querySelector('[role="dialog"]'),dialog);assert.equal(input.value,'brand-new-custom-model');

@@ -1109,7 +1109,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
       </Form.Item>
     </Form>);
     const renderCatalogStep = () => (<div style={{ padding: '8px 0' }}>
-      <div style={{ maxHeight: '500px', overflowY: 'auto', border: '1px solid #d9d9d9', borderRadius: 8, padding: 20, background: '#fafafa', marginBottom: 24 }}>
+      <div className="document-catalog-panel">
         <div style={{ marginBottom: 16, paddingBottom: 16, borderBottom: '1px solid #f0f0f0' }}>
           <div ref={editingContainerRef} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: 18, fontWeight: 500, flex: 1 }}>{getCurrentDocumentName() || t("未命名文档")}</span>
@@ -1161,7 +1161,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
 
       <div>
         <div style={{ marginBottom: 12, fontSize: 16, fontWeight: 500, color: '#262626' }}>{t("要求（可选）")}</div>
-        <Input.TextArea rows={4} placeholder={t("请输入对目录生成的具体要求，例如：需要包含技术架构、核心流程等")} value={catalogRequirement} onChange={(e) => setCatalogRequirement(e.target.value)} style={{ borderRadius: 8 }}/>
+        <Input.TextArea rows={3} placeholder={t("请输入对目录生成的具体要求，例如：需要包含技术架构、核心流程等")} value={catalogRequirement} onChange={(e) => setCatalogRequirement(e.target.value)} style={{ borderRadius: 8 }}/>
       </div>
     </div>);
     const renderReferenceStep = () => (<div style={{ padding: '8px 0' }}>
@@ -1246,15 +1246,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         <Button type="primary" loading={referenceSaveLoading} onClick={selectedCreateAction === 'auto' ? handleGenerateAll : handleStartEdit}>{t("确认")}</Button>
       </div>);
     };
-    return (<Modal title={initialValues ? t("修改文档") : t("创建文档")} open={open} onOk={handleEditOk} onCancel={handleCancel} confirmLoading={confirmLoading} forceRender destroyOnHidden okText={t("确认")} cancelText={t("取消")} width={640} centered maskClosable={false} footer={renderFooter()}>
-      <Divider style={{ margin: '16px 0' }}/>
-      {!isEditMode && (<div style={{ margin: '16px 0 24px' }}>
-          <Steps current={currentStep} items={[
-                { title: t("填写基本信息") },
-                { title: t("生成文档目录") },
-                { title: t("生成文档内容") }
-            ]}/>
-        </div>)}
+    return (<Modal className="create-document-modal" title={<><span>{initialValues ? t("修改文档") : t("创建文档")}</span>{!isEditMode && <Steps size="small" current={currentStep} items={[{title:t("填写基本信息")},{title:t("生成文档目录")},{title:t("生成文档内容")}]}/>}</>} open={open} onOk={handleEditOk} onCancel={handleCancel} confirmLoading={confirmLoading} forceRender destroyOnHidden okText={t("确认")} cancelText={t("取消")} width={640} centered maskClosable={false} footer={renderFooter()}>
       <style>{`
         .custom-textarea.ant-input-textarea-show-count::after {
           display: none !important;

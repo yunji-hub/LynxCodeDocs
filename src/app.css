@@ -59,3 +59,33 @@ p {
 .ant-table-tbody>tr.ant-table-row:hover>td {
   background-color: #f5f5f5 !important;
 }
+
+/* Keep long dialogs within the viewport, with their actions always accessible. */
+.ant-modal { max-width: calc(100vw - 32px); padding-bottom: 0; }
+.ant-modal .ant-modal-content {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+.ant-modal .ant-modal-header, .ant-modal .ant-modal-footer { flex: 0 0 auto; }
+.ant-modal .ant-modal-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.ant-modal .ant-modal-footer { margin-top: 20px; }
+.ant-modal.create-document-modal .ant-modal-header { margin-bottom: 16px; padding-right: 24px; }
+.create-document-modal .ant-steps { margin-top: 20px; }
+.create-document-modal .ant-steps-item-title { font-size: 14px; }
+.document-catalog-panel {
+  max-height: clamp(160px, 32dvh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-card-border);
+  border-radius: 10px;
+  padding: 12px;
+  background: var(--color-input-bg);
+  margin-bottom: 16px;
+}
+@media (max-height: 700px) {
+  .ant-modal .ant-modal-content { max-height: calc(100dvh - 24px); }
+  .create-document-modal .ant-steps { margin-top: 12px; }
+  .create-document-modal .ant-modal-body { padding-right: 6px; }
+}
