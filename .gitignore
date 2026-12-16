@@ -1,0 +1,43 @@
+out
+dist
+node_modules
+.vscode-test/
+*.vsix
+
+# Logs
+logs
+*.log
+npm-debug.log
+lerna-debug.log
+yarn-error.log
+yarn-debug.log
+yarn-error.log
+
+# lock
+yarn.lock
+
+
+/dist
+/dist/*
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+report.html
+
+*.tsbuildinfo
+
+.env
+.env.*
+!.env.example
+
+.release/

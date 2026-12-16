@@ -1,0 +1,51 @@
+﻿html[data-theme='dark'] {
+ color-scheme:dark;
+ --color-page-bg:#111318; --color-title:#f1f3f5; --color-body:#d5d8e0;
+ --color-secondary:#9ca3af; --color-muted:#808795; --color-placeholder:#747c8b;
+ --color-card-bg:#1b1e25; --color-surface-soft:#171a20; --color-surface-tint:#272741;
+ --color-card-border:#343841; --color-input-bg:#20242c;
+}
+html[data-theme='dark'] body { background:var(--color-page-bg); color:var(--color-body); }
+html[data-theme='dark'] .ant-layout { background:var(--color-page-bg); }
+html[data-theme='dark'] .ant-table-tbody > tr.ant-table-row:nth-child(even) > td { background:#1e222a!important; }
+html[data-theme='dark'] .ant-table-tbody > tr.ant-table-row:hover > td { background:#282d37!important; }
+html[data-theme='dark'] :is(.document-page,.document-edit-container,.review-rules-page,.review-records-page,.editor-container,.editor-content-wrapper,.rich-text-editor,.tiptap,.ProseMirror) { background-color:var(--color-card-bg); color:var(--color-body); border-color:var(--color-card-border); }
+html[data-theme='dark'] :is(.editor-toolbar,.editor-footer,.doc-edit-toolbar,.doc-name-card,.doc-edit-sider,.doc-edit-header,.document-header,.document-content) { background:var(--color-card-bg)!important; color:var(--color-body)!important; border-color:var(--color-card-border)!important; }
+/* The editor retains a few inline surfaces from the original app. Keep them consistent with the selected theme. */
+html[data-theme='dark'] :is(div,section,aside,header)[style*='background: rgb(255, 255, 255)'],
+html[data-theme='dark'] :is(div,section,aside,header)[style*='background-color: rgb(255, 255, 255)'] { background-color:var(--color-card-bg)!important; }
+html[data-theme='dark'] div[style*='background: rgb(245, 245, 245)'],
+html[data-theme='dark'] div[style*='background: rgb(249, 249, 249)'],
+html[data-theme='dark'] div[style*='background: rgb(250, 250, 250)'],
+html[data-theme='dark'] div[style*='background-color: rgb(248, 249, 250)'] { background:var(--color-surface-soft)!important; }
+html[data-theme='dark'] :is(div,span,label,h1,h2,h3)[style*='color: rgb(51, 51, 51)'],
+html[data-theme='dark'] :is(div,span,label,h1,h2,h3)[style*='color: rgb(38, 38, 38)'],
+html[data-theme='dark'] :is(div,span,label,h1,h2,h3)[style*='color: rgb(17, 24, 39)'] { color:var(--color-title)!important; }
+html[data-theme='dark'] :is(div,span,label,p)[style*='color: rgb(102, 102, 102)'],
+html[data-theme='dark'] :is(div,span,label,p)[style*='color: rgb(89, 89, 89)'] { color:var(--color-secondary)!important; }
+html[data-theme='dark'] .tiptap :is(table,th,td), html[data-theme='dark'] .ProseMirror :is(table,th,td) { border-color:var(--color-card-border); }
+html[data-theme='dark'] .tiptap th, html[data-theme='dark'] .ProseMirror th { background:var(--color-surface-soft); }
+html[data-theme='dark'] .tiptap p.is-editor-empty:first-child::before { color:var(--color-placeholder); }
+html[data-theme='dark'] :is(.bg-white,.bg-gray-50,.bg-gray-100) { background-color:var(--color-card-bg)!important; }
+html[data-theme='dark'] :is(.text-gray-900,.text-gray-800,.text-gray-700) { color:var(--color-body)!important; }
+html[data-theme='dark'] :is(.text-gray-600,.text-gray-500) { color:var(--color-secondary)!important; }
+html[data-theme='dark'] :is(.border-gray-200,.border-gray-300) { border-color:var(--color-card-border)!important; }
+html[data-theme='dark'] :is(.document-edit-card,.editor-paper,.editor-content-view,.editor-bubble-menu) { background:var(--color-card-bg)!important; color:var(--color-body)!important; border-color:var(--color-card-border)!important; }
+html[data-theme='dark'] .document-edit-container .ant-layout-content { background:var(--color-surface-soft)!important; }
+html[data-theme='dark'] .document-edit-container .ant-layout-sider { border-color:var(--color-card-border)!important; }
+html[data-theme='dark'] .document-edit-toolbar { border-color:var(--color-card-border)!important; }
+html[data-theme='dark'] .editor-content-view .view-content { color:var(--color-body); }
+html[data-theme='dark'] .editor-toolbar .ant-btn { color:var(--color-body); }
+html[data-theme='dark'] .editor-toolbar .ant-btn:hover { background:var(--color-surface-tint); color:var(--color-title); }
+html[data-theme='dark'] .editor-toolbar .ant-btn-primary { background:var(--color-surface-tint); color:#a5b4fc; border-color:#44466e; }
+html[data-theme='dark'] .ProseMirror .selectedCell, html[data-theme='dark'] .ProseMirror .selectedCell p { color:var(--color-body)!important; }
+html[data-theme='dark'] :is(h1,h2,h3,div,span)[style*='color: rgb(31, 31, 31)'], html[data-theme='dark'] :is(h1,h2,h3,div,span)[style*='color: rgb(31, 41, 55)'] { color:var(--color-title)!important; }
+
+html[data-theme='dark'] .ant-empty-description {color:var(--color-secondary);}
+html[data-theme='dark'] .ant-empty-img-simple-ellipse {fill:#20252e;}
+html[data-theme='dark'] .ant-empty-img-simple-path {fill:#242b36;stroke:#69768d;}
+html[data-theme='dark'] .ant-empty-img-simple-g {stroke:#69768d;}
+html[data-theme='dark'] .document-edit-container .resize-handle::after {background:#586476;}
+html[data-theme='dark'] .document-edit-container .tree-node-actions .ant-btn {color:#b4c1da!important;}
+html[data-theme='dark'] div[style*='background: linear-gradient'] {background:var(--color-surface-soft)!important;}
+html[data-theme='dark'] .editor-content-wrapper .ProseMirror ::selection {background:#485682;color:#f5f7ff;}

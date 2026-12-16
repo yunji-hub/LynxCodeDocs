@@ -1,0 +1,41 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {build} from 'esbuild';
+import {JSDOM} from 'jsdom';
+import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
+
+const require=createRequire(import.meta.url);
+const dom=new JSDOM('<!doctype html><html></html>',{url:'http://localhost:8082'});
+for(const key of ['window','document','DOMParser'])globalThis[key]=dom.window[key];
+async function load(entry,name){
+    const file=path.resolve(`node_modules/.cache/pdf-test-${name}.cjs`);
+    await fs.mkdir(path.dirname(file),{recursive:true});
+    await build({entryPoints:[entry],bundle:true,platform:'node',format:'cjs',packages:'external',outfile:file});
+    return require(file);
+}
+const {buildPdfDefinition}=await load('src/local/pdfDefinition.ts','definition');
+const {renderPdf}=await load('src/local/pdfEngine.ts','engine');
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+const html=`<article><h1 data-document-title="true">中文导出测试</h1><h1 data-chapter-level="1">第一章 注册概述</h1><p><strong>中文正文</strong> English <em>italic</em> <a href="https://example.com">链接</a></p><h2>模型内嵌标题不进入目录</h2><ul><li>列表项目</li><li>Second item</li></ul><ol start="3"><li>第三项</li></ol><table><tr><th>名称</th><th>值</th></tr><tr><td rowspan="2">合并单元格</td><td>一</td></tr><tr><td>二</td></tr></table><p><img src="data:image/png;base64,${png}"></p><h2 data-chapter-level="2">1.1 编写目的</h2>${Array.from({length:65},(_,i)=>`<p>第${i+1}段：文档导出必须支持中文换行和自动分页。Exported text stays searchable.</p>`).join('')}</article>`;
+const definition=buildPdfDefinition('中文导出测试',html);
+const fonts=await Promise.all(['Regular','Bold'].map(weight=>fs.readFile(`public/fonts/NotoSansSC-${weight}.otf`)));
+const start=performance.now();
+const bytes=await renderPdf(definition,...fonts);
+assert.equal(Buffer.from(bytes.subarray(0,5)).toString(),'%PDF-');
+await fs.writeFile('node_modules/.cache/pdf-export-test.pdf',bytes);
+const pdf=await getDocument({data:bytes,useSystemFonts:false}).promise;
+assert.ok(pdf.numPages>3,'long documents paginate after cover and contents');
+const pages=[];
+for(let i=1;i<=pdf.numPages;i++)pages.push((await(await pdf.getPage(i)).getTextContent()).items.map(item=>item.str).join(''));
+assert.match(pages[0],/中文导出测试/);
+assert.match(pages[1],/目录/);assert.match(pages[1],/第一章 注册概述/);assert.match(pages[1],/1.1 编写目的/);
+assert.ok(!pages[1].includes('模型内嵌标题不进入目录'));
+assert.match(pages.join(''),/中文正文/);assert.match(pages.join(''),/合并单元格/);assert.match(pages.join(''),/列表项目/);assert.match(pages.join(''),/第65段/);
+await pdf.destroy();dom.window.close();
+const editor=await fs.readFile('src/pages/document/edit.tsx','utf8');
+const handler=editor.slice(editor.indexOf('const handleExport ='),editor.indexOf('const exportMenuItems'));
+assert.ok(!handler.includes('window.open'));
+assert.ok(handler.includes('link.download'));
+console.log(`Passed: direct PDF bytes, embedded Chinese text, cover/TOC, heading isolation, lists, merged tables, images and pagination (${Math.round(performance.now()-start)}ms).`);
