@@ -134,7 +134,7 @@
     "vite": "^6.3.5"
   },
   "main": "electron/main.cjs",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": ">=22"
   },

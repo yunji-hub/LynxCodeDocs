@@ -17,13 +17,13 @@ if (platform === 'win' && process.platform !== 'win32') throw new Error('Build a
  const stage = path.join(root, '.release', 'stage', `${platform}-${arch}`);
  // Only replace the known staging directory; application data is never touched.
  await fs.rm(stage,{recursive:true,force:true}); await fs.mkdir(stage,{recursive:true});
- for(const dir of ['dist','electron']) await fs.cp(path.join(root,dir),path.join(stage,dir),{recursive:true});
- await fs.copyFile(path.join(root,'LICENSE'),path.join(stage,'LICENSE'));
+ for(const dir of ['dist','electron','licenses']) await fs.cp(path.join(root,dir),path.join(stage,dir),{recursive:true});
+ for(const file of ['LICENSE','NOTICE','TRADEMARKS.md']) await fs.copyFile(path.join(root,file),path.join(stage,file));
  await fs.writeFile(path.join(stage,'package.json'),JSON.stringify({name:pkg.name,version:pkg.version,main:pkg.main,description:pkg.description,author:pkg.author,license:pkg.license},null,2));
  const config = {
   appId:'org.genrev.desktop',productName:'LynxCodeDocs',electronVersion:require('electron/package.json').version,
   asar:true,npmRebuild:false,directories:{app:stage,output:path.join(root,'.release',platform+'-'+arch),buildResources:path.join(root,'electron/build')},
-  files:['dist/**/*','electron/main.cjs','electron/build/icon.png','electron/build/icon.ico','package.json','LICENSE'],
+  files:['dist/**/*','electron/main.cjs','electron/build/icon.png','electron/build/icon.ico','package.json','LICENSE','NOTICE','TRADEMARKS.md','licenses/**/*'],
   artifactName:'LynxCodeDocs-'+(platform==='win'?'windows':'mac')+'-${arch}-setup-${version}.${ext}',
   win:{icon:path.join(root,'electron/build/icon.ico'),target:[{target:'nsis',arch:[arch]}]},
   nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:true,createStartMenuShortcut:true,deleteAppDataOnUninstall:false},

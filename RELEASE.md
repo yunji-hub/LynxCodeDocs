@@ -33,3 +33,7 @@ Windows 构建完成且尚未清理 `win-unpacked` 时，可运行 `npm run test
 ## 源码提交
 
 GitHub 的 `main` 分支使用英文提交信息，Gitee 的 `main` 分支使用中文提交信息，两边源码内容保持一致。本地分别使用 `main` 和 `gitee-main` 分支；请分别推送对应分支和版本标签，避免将另一平台的提交历史或标签误推过去。`.release/`、依赖、构建缓存和本地配置不提交源码仓库。
+
+## 许可文件
+
+项目采用 Apache-2.0，品牌使用见 `TRADEMARKS.md`。桌面安装包包含 `LICENSE`、`NOTICE`、`TRADEMARKS.md` 和 `licenses/` 中保留的原有许可；内置字体的 OFL 声明随静态资源一起分发。更新许可后必须重新构建安装包，才能使发行附件中的许可与当前源码一致。
