@@ -2,7 +2,7 @@ const {spawnSync}=require('node:child_process');
 const fs=require('node:fs');const path=require('node:path');
 const platform=process.argv[2]||'win';const arch=process.argv[3]||'x64';
 const root=path.resolve(__dirname,'..','.release');
-const exe=platform==='win'?path.join(root,`win-${arch}/win-unpacked/LynxCodeDocs.exe`):path.join(root,`mac-${arch}`,arch==='arm64'?'mac-arm64':'mac','LynxCodeDocs.app/Contents/MacOS/LynxCodeDocs');
+const exe=platform==='win'?path.join(root,`win-${arch}/win-unpacked/LynxCodeDocs.exe`):path.join(root,arch==='arm64'?'mac-arm64':'mac','LynxCodeDocs.app/Contents/MacOS/LynxCodeDocs');
 const profile=path.join(root,'smoke-profile',platform+'-'+arch);fs.mkdirSync(profile,{recursive:true});
 const result=spawnSync(exe,['--smoke-test','--disable-gpu','--user-data-dir='+profile],{timeout:60000,encoding:'utf8',windowsHide:true});
 fs.writeFileSync(path.join(root,`smoke-${platform}-${arch}.log`),(result.stdout||'')+(result.stderr||''));

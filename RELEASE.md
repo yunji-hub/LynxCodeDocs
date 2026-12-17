@@ -20,9 +20,27 @@ NSIS 支持选择安装路径，不需要管理员权限；卸载保留本地文
 ## macOS arm64 / x64
 
 在 Mac 分别运行 `npm run package:mac:arm64`、`npm run package:mac:x64`。
-输出分别位于 `.release/mac-arm64/` 和 `.release/mac-x64/`，格式 DMG。
+也可直接运行 `node scripts/build-mac-arm64.mjs`、`node scripts/build-mac-x64.mjs`。两个架构请依次构建，不要同时运行。
+输出：`.release/LynxCodeDocs-mac-arm64-0.1.0.dmg` 和 `.release/LynxCodeDocs-mac-x64-0.1.0.dmg`。同名覆盖，版本取自 `package.json`；校验值写入 `.release/SHA256SUMS.txt`。
 本地未签名测试：命令后追加 `-- --test-package`。此类文件不是 Apple 公证发行包。
-正式发行需设置 electron-builder 标准的 CSC_LINK、CSC_KEY_PASSWORD 签名证书，以及 APPLE_ID、APPLE_APP_SPECIFIC_PASSWORD、APPLE_TEAM_ID 或 Apple API Key 公证配置。不要把证书或密码提交到仓库。
+正式发行需在 Mac 钥匙串中安装 Developer ID Application 证书，并设置 `CSC_NAME`。公证使用已有 `APPLE_KEYCHAIN_PROFILE`，或 `APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`，也支持 Apple API Key。不要把证书或密码提交到仓库。
+
+新终端最简步骤（项目路径、证书名称及公证配置名使用自己的）：
+
+```sh
+cd /你的路径/LynxCodeDocs
+git pull --ff-only
+npm ci
+security find-identity -v -p codesigning
+export CSC_NAME='证书名称 (TEAM_ID)'
+export APPLE_KEYCHAIN_PROFILE='已有公证配置名称'
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_CUSTOM_DIR=33.4.11 node scripts/build-mac-x64.mjs
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_CUSTOM_DIR=33.4.11 node scripts/build-mac-arm64.mjs
+```
+
+`CSC_NAME` 不包含 `Developer ID Application:` 前缀。脚本校验 Electron 下载文件及应用架构，正式包完成签名、公证和票据验证后才输出 `Package verified`。当前 Windows 环境不能实际构建或验证 Mac 安装包。
+
+For macOS, run `npm ci`, configure your installed Developer ID certificate through `CSC_NAME` and your notarization credentials (such as `APPLE_KEYCHAIN_PROFILE`), then run `node scripts/build-mac-x64.mjs` followed by `node scripts/build-mac-arm64.mjs`. DMGs and SHA256 checksums are written directly to `.release/`. Use `--test-package` only for local test builds; these are not notarized distribution packages.
 
 GitHub Actions 提供手动工作流，分别在原生 Windows、Apple Silicon Mac 和 Intel Mac 上构建、运行打包后加载测试，并上传安装包及 SHA256。默认未签名，仅用于测试；不自动发布 Release。
 

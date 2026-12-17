@@ -49,5 +49,5 @@ jobs:
         with:
           name: GenRev-macos-${{ matrix.arch }}
           path: |
-            .release/mac-${{ matrix.arch }}/*.dmg
-            .release/mac-${{ matrix.arch }}/SHA256SUMS.txt
+            .release/LynxCodeDocs-mac-${{ matrix.arch }}-*.dmg
+            .release/SHA256SUMS.txt
