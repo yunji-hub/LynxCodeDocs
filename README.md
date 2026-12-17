@@ -62,8 +62,7 @@ npm test
 
 ## License
 
-**License: Apache-2.0 + Trademark Notice.** The software is licensed under the unmodified [Apache License 2.0](LICENSE). Project names and logos are subject to the separate [Trademark Notice](TRADEMARKS.md), which does not add restrictions to the software license. See [NOTICE](NOTICE) and [retained MIT notices](licenses/legacy-MIT.txt) for attribution. Third-party components retain their own licenses, including the bundled fonts under [SIL OFL 1.1](public/fonts/OFL.txt).
+**License: Apache-2.0 + Trademark Notice.** The software is licensed under the unmodified [Apache License 2.0](LICENSE). Project names and logos are subject to the separate [Trademark Notice](TRADEMARKS.md), which does not add restrictions to the software license. See [NOTICE](NOTICE) for attribution. Third-party components retain their own licenses, including the bundled fonts under [SIL OFL 1.1](public/fonts/OFL.txt).
 
-This license change applies to the current project distribution; previously published MIT versions retain their original license.
 
 Use one window per workspace. Batch generation and reviews continue during in-app navigation to the list. Single-chapter generation streams in the editor. Refreshing or closing the page/window interrupts running tasks; a browser confirmation is requested while tasks are active, using browser-controlled wording. On startup, interrupted tasks are marked failed and completed chapters are retained for retry. Keeping the app open is required; tasks do not run in a server background process.

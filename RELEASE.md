@@ -36,4 +36,4 @@ GitHub 的 `main` 分支使用英文提交信息，Gitee 的 `main` 分支使用
 
 ## 许可文件
 
-项目采用 Apache-2.0，品牌使用见 `TRADEMARKS.md`。桌面安装包包含 `LICENSE`、`NOTICE`、`TRADEMARKS.md` 和 `licenses/` 中保留的原有许可；内置字体的 OFL 声明随静态资源一起分发。更新许可后必须重新构建安装包，才能使发行附件中的许可与当前源码一致。
+项目采用 Apache-2.0，品牌使用见 `TRADEMARKS.md`。桌面安装包包含 `LICENSE`、`NOTICE` 和 `TRADEMARKS.md`；内置字体的 OFL 声明随静态资源一起分发。更新许可后必须重新构建安装包，才能使发行附件中的许可与当前源码一致。

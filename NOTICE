@@ -5,11 +5,6 @@ The project is licensed under the Apache License, Version 2.0.
 The Apache License does not grant rights to project trademarks or branding;
 see TRADEMARKS.md. This NOTICE is informational and does not modify LICENSE.
 
-Earlier distributions and incorporated MIT-licensed material carried this notice:
-Copyright (c) 2026 AI Website Builder Contributors
-The original MIT license and notice are retained in licenses/legacy-MIT.txt.
-Previously distributed MIT versions remain available under their original terms.
-
 Third-party components retain their respective licenses. The bundled Noto Sans SC
 fonts are distributed under the SIL Open Font License 1.1; see public/fonts/OFL.txt
 (in desktop and web distributions: fonts/OFL.txt under the bundled static assets).
