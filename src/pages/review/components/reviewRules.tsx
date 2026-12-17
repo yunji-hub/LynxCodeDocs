@@ -349,8 +349,10 @@ const ReviewRules: React.FC = () => {
             let failCount = 0;
             const resultData: any[] = [];
             for (const item of jsonData) {
-                const name = (item[t("规则名称")] || item['name'] || '').toString().trim();
-                const content = (item[t("规则内容")] || item['content'] || '').toString().trim();
+                // 导入表头与界面语言无关，兼容两种语言导出的文件。
+                const values = Object.fromEntries(Object.entries(item).map(([key, value]) => [key.trim().toLowerCase(), value]));
+                const name = (values['规则名称'] || values['rule name'] || values['name'] || '').toString().trim();
+                const content = (values['规则内容'] || values['rule content'] || values['content'] || '').toString().trim();
                 let rowResult = '';
                 if (!name || !content) {
                     rowResult = `${t("失败")}: ${!name ? t("规则名称") : t("规则内容")}${t("不能为空")}`;
@@ -375,7 +377,8 @@ const ReviewRules: React.FC = () => {
                     }
                 }
                 resultData.push({
-                    ...item,
+                    [t("规则名称")]: name,
+                    [t("规则内容")]: content,
                     [t("导入结果")]: rowResult,
                 });
             }

@@ -232,7 +232,7 @@ const ReviewRecords: React.FC = () => {
                     };
                 }
             }
-            const fileName = `${record.doc_name || t("文档")}_review.xlsx`;
+            const fileName = `${record.doc_name || t("文档")}_${t("审查结果")}.xlsx`;
             downloadWorkbook(wb, fileName);
         }
         catch (e) {

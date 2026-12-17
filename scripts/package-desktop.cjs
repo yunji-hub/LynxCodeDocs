@@ -23,7 +23,7 @@ if (platform === 'win' && process.platform !== 'win32') throw new Error('Build a
  const config = {
   appId:'org.genrev.desktop',productName:'LynxCodeDocs',electronVersion:require('electron/package.json').version,
   asar:true,npmRebuild:false,directories:{app:stage,output:path.join(root,'.release',platform+'-'+arch),buildResources:path.join(root,'electron/build')},
-  files:['dist/**/*','electron/main.cjs','electron/build/icon.png','electron/build/icon.ico','package.json','LICENSE','NOTICE','TRADEMARKS.md'],
+  files:['dist/**/*','electron/main.cjs','electron/preload.cjs','electron/build/icon.png','electron/build/icon.ico','package.json','LICENSE','NOTICE','TRADEMARKS.md'],
   artifactName:'LynxCodeDocs-'+(platform==='win'?'windows':'mac')+'-${arch}-setup-${version}.${ext}',
   win:{icon:path.join(root,'electron/build/icon.ico'),target:[{target:'nsis',arch:[arch]}]},
   nsis:{oneClick:false,perMachine:false,allowToChangeInstallationDirectory:true,createDesktopShortcut:true,createStartMenuShortcut:true,deleteAppDataOnUninstall:false},

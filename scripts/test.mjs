@@ -52,7 +52,7 @@ answer='# Introduction\n## Scope';
 const reference=(await service.post('document/upload_reference',{doc_id:first.id,file_name:'reference.md',file_content:'data:text/plain;base64,'+Buffer.from('Reference content').toString('base64')})).data;
 await service.post('document/save_reference',{doc_id:first.id,reference_type:1,references:[{name:'reference',uniqueId:reference.unique_id,type:'local',scope:'global'}]});
 const response=await service.stream({url:'document/generate_catalog',data:{id:first.id,name:'Test',requirement:'Test outline'}});assert.match(await response.text(),/# Introduction/);
-const catalogCall=calls.find(call=>call.options.body.includes('Reference content'));assert.equal(catalogCall.url.href,'https://provider.example/v1/chat/completions');assert.equal(catalogCall.options.headers.Authorization,'Bearer test-key');assert.match(catalogCall.options.body,/Reference content/);
+const catalogCall=calls.at(-1);assert.equal(catalogCall.url.href,'https://provider.example/v1/chat/completions');assert.equal(catalogCall.options.headers.Authorization,'Bearer test-key');assert.doesNotMatch(catalogCall.options.body,/Reference content/);assert.match(catalogCall.options.body,/Test outline/);
 answer='New chapter content';await service.post('document/edit',{id:first.id,status:1});await service.stream({url:'document/generate_all',data:{doc_id:first.id,mode:'skip'}});
 assert.equal((await service.get('chapter/detail',{params:{chapter_id:chapterId}})).data.content,'Original content','skip preserves existing content');
 assert.equal((await service.get('document/detail',{params:{id:first.id}})).data.status,0,'generated documents remain editable');

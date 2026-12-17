@@ -43,7 +43,7 @@ type CreateModalProps = {
 };
 const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues, onSuccess, onStartEdit }) => {
     useLanguage();
-    const { message } = App.useApp();
+    const { message, modal } = App.useApp();
     const navigate = useNavigate();
     const [form] = Form.useForm();
     const isEditMode = Boolean(initialValues);
@@ -476,9 +476,18 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         setCatalogEditingTitle('');
     };
     const handleDeleteCatalogNode = (key: string) => {
-        const updatedTree = syncLeafFlag(deleteCatalogNode(catalogTreeData, key));
-        setCatalogTreeData(applyNumbering(updatedTree));
-        message.success(t("删除成功"));
+        modal.confirm({
+            title: t("确认删除"),
+            content: t("删除该章节及其所有子章节？此操作无法撤销。"),
+            okText: t("删除"),
+            cancelText: t("取消"),
+            okButtonProps: { danger: true },
+            onOk: () => {
+                const updatedTree = syncLeafFlag(deleteCatalogNode(catalogTreeData, key));
+                setCatalogTreeData(applyNumbering(updatedTree));
+                message.success(t("删除成功"));
+            },
+        });
     };
     const handleAddChapter = () => {
         if (catalogAddingKey) {
@@ -1167,21 +1176,21 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
     const renderReferenceStep = () => (<div style={{ padding: '8px 0' }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div onClick={() => setSelectedCreateAction('auto')} style={{
-            border: selectedCreateAction === 'auto' ? '1px solid #1677ff' : '1px solid #d9d9d9',
-            background: selectedCreateAction === 'auto' ? '#f0f7ff' : '#fff',
+            border: selectedCreateAction === 'auto' ? '1px solid #1677ff' : '1px solid var(--color-card-border, #d9d9d9)',
+            background: selectedCreateAction === 'auto' ? 'var(--color-surface-tint, #f0f7ff)' : 'var(--color-card-bg, #fff)',
             borderRadius: 8,
             padding: '18px 20px',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 16, fontWeight: 600, color: '#262626' }}>{t("一键生成")}</span>
+            <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-title, #262626)' }}>{t("一键生成")}</span>
             <span style={{
             width: 18,
             height: 18,
             borderRadius: '50%',
-            border: selectedCreateAction === 'auto' ? 'none' : '1px solid #d9d9d9',
-            background: selectedCreateAction === 'auto' ? '#1677ff' : '#fff',
+            border: selectedCreateAction === 'auto' ? 'none' : '1px solid var(--color-card-border, #d9d9d9)',
+            background: selectedCreateAction === 'auto' ? '#1677ff' : 'var(--color-card-bg, #fff)',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1191,25 +1200,25 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
               {selectedCreateAction === 'auto' ? '✓' : ''}
             </span>
           </div>
-          <div style={{ fontSize: 14, lineHeight: '22px', color: '#595959' }}>{t("无须手动介入，系统将依据当前目录自动逐章生成正文，适合希望快速形成完整初稿、后续再统一校对与润色的场景。")}</div>
+          <div style={{ fontSize: 14, lineHeight: '22px', color: 'var(--color-secondary, #595959)' }}>{t("无须手动介入，系统将依据当前目录自动逐章生成正文，适合希望快速形成完整初稿、后续再统一校对与润色的场景。")}</div>
         </div>
 
         <div onClick={() => setSelectedCreateAction('edit')} style={{
-            border: selectedCreateAction === 'edit' ? '1px solid #1677ff' : '1px solid #d9d9d9',
-            background: selectedCreateAction === 'edit' ? '#f0f7ff' : '#fff',
+            border: selectedCreateAction === 'edit' ? '1px solid #1677ff' : '1px solid var(--color-card-border, #d9d9d9)',
+            background: selectedCreateAction === 'edit' ? 'var(--color-surface-tint, #f0f7ff)' : 'var(--color-card-bg, #fff)',
             borderRadius: 8,
             padding: '18px 20px',
             cursor: 'pointer',
             transition: 'all 0.2s ease'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 16, fontWeight: 600, color: '#262626' }}>{t("进入编辑")}</span>
+            <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-title, #262626)' }}>{t("进入编辑")}</span>
             <span style={{
             width: 18,
             height: 18,
             borderRadius: '50%',
-            border: selectedCreateAction === 'edit' ? 'none' : '1px solid #d9d9d9',
-            background: selectedCreateAction === 'edit' ? '#1677ff' : '#fff',
+            border: selectedCreateAction === 'edit' ? 'none' : '1px solid var(--color-card-border, #d9d9d9)',
+            background: selectedCreateAction === 'edit' ? '#1677ff' : 'var(--color-card-bg, #fff)',
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -1219,7 +1228,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
               {selectedCreateAction === 'edit' ? '✓' : ''}
             </span>
           </div>
-          <div style={{ fontSize: 14, lineHeight: '22px', color: '#595959' }}>{t("进入编辑页面，可继续完善目录、可补充参考资料，并按章节组织生成与修改内容，适合需要过程可控与细致打磨的场景。")}</div>
+          <div style={{ fontSize: 14, lineHeight: '22px', color: 'var(--color-secondary, #595959)' }}>{t("进入编辑页面，可继续完善目录、可补充参考资料，并按章节组织生成与修改内容，适合需要过程可控与细致打磨的场景。")}</div>
         </div>
       </div>
     </div>);
@@ -1257,7 +1266,8 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
           right: 12px;
           line-height: 1;
           margin-bottom: 0;
-          background: #fff;
+          background: transparent;
+          color: var(--color-secondary);
           padding: 0 4px;
           pointer-events: none;
           z-index: 2;
