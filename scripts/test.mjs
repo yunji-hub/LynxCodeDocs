@@ -23,6 +23,12 @@ await service.post('chapter/save',{doc_id:first.id,tree_data:chapters});
 assert.equal((await service.get('chapter/detail',{params:{chapter_id:chapterId}})).data.content,'Original content','saving outline must preserve edited content');
 const clone=(await service.post('document/copy',{id:first.id})).data;
 assert.notEqual(clone.id,first.id);
+assert.equal((await service.get('document/list',{params:{page:1,pageSize:1}})).data.list[0].id,clone.id,'new copies appear before their originals');
+await service.post('document/edit',{id:first.id,created_at:'2099-01-01T00:00:00Z'});
+assert.equal((await service.get('document/list',{params:{page:1,pageSize:1}})).data.list[0].id,first.id,'creation time takes priority over insertion order');
+await service.post('document/edit',{id:first.id,created_at:'2000-01-01T00:00:00Z'});
+assert.equal((await service.get('document/list',{params:{page:1,pageSize:1}})).data.list[0].id,clone.id,'sort before pagination by creation time');
+
 const cloned=(await service.get('chapter/tree',{params:{doc_id:clone.id}})).data;
 assert.equal(cloned[0].children[0].content,'Original content');assert.notEqual(cloned[0].id,chapters[0].id);
 assert.equal((await service.get('document/list',{params:{name:'Test',page:1,pageSize:1}})).data.total_count,2);

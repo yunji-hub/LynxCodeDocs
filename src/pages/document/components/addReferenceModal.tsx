@@ -194,7 +194,7 @@ const AddReferenceModal: React.FC<AddReferenceModalProps> = ({ open, onCancel, o
             fontSize: 16,
             fontWeight: 500,
             color: '#262626'
-        }}>{t("选择方式")}</div>
+        }}>{t("参考方式")}</div>
           <Radio.Group value={referenceType} onChange={handleReferenceTypeChange}>
             <Radio value="history">{t("选择历史文档")}</Radio>
             <Radio value="local">{t("本地上传文档")}</Radio>

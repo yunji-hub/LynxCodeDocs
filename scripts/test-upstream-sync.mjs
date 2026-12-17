@@ -32,6 +32,19 @@ const templateText=(await mammoth.extractRawText({buffer:templateBuffer})).value
 assert.match(templateText,/Template export test/);assert.match(templateText,/Nested content/);assert.ok(!templateText.includes('{content}'));assert.ok(!templateText.includes('{name}'));
 const {unzipSync,strFromU8}=require('fflate');const parts=unzipSync(templateBuffer);const xml=strFromU8(parts['word/document.xml']);const styles=strFromU8(parts['word/styles.xml']);
 assert.match(xml,/w:pStyle w:val="Heading1"/);assert.match(styles,/w:styleId="Heading1"/);assert.match(xml,/w:pgMar/);assert.match(xml,/w:footerReference/);assert.match(xml,/TOC/);assert.match(xml,/w:drawing/);assert.match(xml,/w:tbl/);assert.match(strFromU8(parts['word/settings.xml']),/updateFields/);
+// Cell and image paragraphs must override character-based indentation inherited from the template.
+const exportedXml=new dom.window.DOMParser().parseFromString(xml,'application/xml');
+const wordNs='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const specialParagraphs=[...exportedXml.getElementsByTagNameNS(wordNs,'p')].filter(p=>p.parentElement?.localName==='tc'||p.getElementsByTagNameNS(wordNs,'drawing').length);
+assert.ok(specialParagraphs.length>=5);
+for(const p of specialParagraphs){
+ const indent=p.getElementsByTagNameNS(wordNs,'ind')[0];
+ assert.equal(indent?.getAttributeNS(wordNs,'firstLine'),'0','cell/image first-line twips must be zero');
+ assert.equal(indent?.getAttributeNS(wordNs,'firstLineChars'),'0','cell/image character indentation must be zero');
+}
+const regularParagraph=[...exportedXml.getElementsByTagNameNS(wordNs,'p')].find(p=>p.textContent==='Bold and italic');
+assert.ok(regularParagraph);
+assert.equal(regularParagraph.getElementsByTagNameNS(wordNs,'ind').length,0,'regular body retains template indentation');
 // Template heading styles carry automatic chapter numbering; exported titles already include it.
 const numbered=await buildDocumentExport('Numbering regression',[{id:'n1',title:'Chapter 3 Design',children:[{id:'n2',title:'3.1 Login flow',children:[{id:'n3',title:'3.1.1 Details',content:'<ol><li>First</li><li>Second</li></ol>'}]}]}]);
 const numberedBlob=await fillWordTemplate(templateBytes,'Numbering regression',numbered);

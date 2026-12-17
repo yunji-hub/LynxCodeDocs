@@ -14,7 +14,13 @@ const id=()=>String(lastId=Math.max(Date.now()*1000,lastId+1));
 const ok = (data: any) => ({ code: 200, msg: 'OK', data });
 const same = (a: any, b: any) => String(a) === String(b);
 function tree(rows: Row[], parent = '0'): Row[] { return rows.filter(r => same(r.parent_id, parent)).map(r => ({ ...r, key: String(r.id), children: tree(rows, String(r.id)) })); }
-function list(rows: Row[], p: Row) { const filtered = rows.filter(r => (!p.name || String(r.name).includes(p.name)) && (!p.document_name || String(r.document_name).includes(p.document_name)) && (!p.rule_name || String(r.rule_name).includes(p.rule_name)) && (!p.start_time || Date.parse(r.review_time) >= Date.parse(p.start_time)) && (!p.end_time || Date.parse(r.review_time) <= Date.parse(p.end_time)) && (p.status === undefined || same(r.status, p.status)) && (!p.created_at_start || Date.parse(r.created_at) >= Date.parse(p.created_at_start)) && (!p.created_at_end || Date.parse(r.created_at) <= Date.parse(p.created_at_end))); const start = ((p.page || 1) - 1) * (p.pageSize || 10); return { list: filtered.slice(start, start + (p.pageSize || 10)), total_count: filtered.length }; }
+function newestFirst(rows: Row[]): Row[] {
+ return rows.map((row, index) => ({ row, index })).sort((a, b) => {
+  const time = (row: Row) => Date.parse(row.created_at || row.review_time || '') || 0;
+  return time(b.row) - time(a.row) || b.index - a.index;
+ }).map(({ row }) => row);
+}
+function list(rows: Row[], p: Row) { const filtered = newestFirst(rows).filter(r => (!p.name || String(r.name).includes(p.name)) && (!p.document_name || String(r.document_name).includes(p.document_name)) && (!p.rule_name || String(r.rule_name).includes(p.rule_name)) && (!p.start_time || Date.parse(r.review_time) >= Date.parse(p.start_time)) && (!p.end_time || Date.parse(r.review_time) <= Date.parse(p.end_time)) && (p.status === undefined || same(r.status, p.status)) && (!p.created_at_start || Date.parse(r.created_at) >= Date.parse(p.created_at_start)) && (!p.created_at_end || Date.parse(r.created_at) <= Date.parse(p.created_at_end))); const start = ((p.page || 1) - 1) * (p.pageSize || 10); return { list: filtered.slice(start, start + (p.pageSize || 10)), total_count: filtered.length }; }
 async function context(db: Row, docId: any, chapterId?: any) { const doc = db.documents.find((r: Row) => same(r.id, docId)) || {}; const chapters = db.chapters.filter((r: Row) => same(r.doc_id, docId)); return JSON.stringify({ document: doc, chapters: chapters.map((r: Row) => ({ title: r.title, content: r.content })), references: db.references.filter((r: Row) => same(r.doc_id, docId) && (!chapterId || r.reference_scope === '0' || String(r.reference_scope).split(',').some(v => same(v, chapterId)))).map((r: Row) => db.uploads.find((u: Row) => same(u.unique_id, r.reference_doc_id))?.text || db.chapters.filter((c: Row) => same(c.doc_id, r.reference_doc_id)).map((c: Row) => c.content).join('\n')), template: db.templates.find((r: Row) => same(r.id, doc.template_id))?.text }); }
 function editableDocument(db:Row,docId:any){const doc=db.documents.find((r:Row)=>same(r.id,docId));if(!doc)throw new Error('文档不存在 / Document not found');if(Number(doc.status)!==0)throw new Error('文档状态不允许编辑 / Document is not editable');return doc;}
 function validateTree(nodes:any,depth=1,seen=new Set<any>(),keys=new Set<string>()){
@@ -92,10 +98,10 @@ async function run(name: string, p: Row = {}): Promise<any> {
         return ok({ url: r.file_content, file_name: r.file_name });
     }
     else if (name === 'review/record/docs') {
-        return ok(db.documents.map((r: Row) => ({ ...r, doc_id: r.id, doc_name: r.name })));
+        return ok(newestFirst(db.documents).map((r: Row) => ({ ...r, doc_id: r.id, doc_name: r.name })));
     }
     else if (name === 'review/record/rules') {
-        return ok(db.rules.map((r: Row) => ({ ...r, rule_id: r.id, rule_name: r.name })));
+        return ok(newestFirst(db.rules).map((r: Row) => ({ ...r, rule_id: r.id, rule_name: r.name })));
     }
     else if (name === 'review/record/add') {
         const doc = db.documents.find((r: Row) => same(r.id, p.doc_id));
@@ -110,7 +116,7 @@ async function run(name: string, p: Row = {}): Promise<any> {
         return ok(r);
     }
     else if (op === 'list' || name === 'document/reference_list')
-        return ok(list((collection === 'records' ? [...rows].reverse() : rows).map(r => collection === 'documents' ? { ...r, reference_doc_id: r.id, has_catalog: db.chapters.some((c: Row) => same(c.doc_id, r.id)) } : r), p));
+        return ok(list(rows.map(r => collection === 'documents' ? { ...r, reference_doc_id: r.id, has_catalog: db.chapters.some((c: Row) => same(c.doc_id, r.id)) } : r), p));
     else if (op === 'detail') {
         const r = rows.find(r => same(r.id, p.id || p.chapter_id));
         if (!r)
@@ -141,7 +147,7 @@ async function run(name: string, p: Row = {}): Promise<any> {
         const original = rows.find(r => same(r.id, p.id));
         if (!original)
             throw new Error('Not found');
-        const copy = { ...original, id: id(), name: original.name + ' (copy)' };
+        const copy = { ...original, id: id(), name: original.name + ' (copy)', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
         rows.push(copy);
         const source = db.chapters.filter((r: Row) => same(r.doc_id, p.id));
         const mapping = new Map(source.map((r: Row) => [String(r.id), id()]));

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { Extension } from '@tiptap/core';
+import { TextSelection } from '@tiptap/pm/state';
 import { StarterKit } from '@tiptap/starter-kit';
 import { TextAlign } from '@tiptap/extension-text-align';
 import { TextStyle } from '@tiptap/extension-text-style';
@@ -461,6 +462,14 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({ value = '', onChange, p
             document.removeEventListener('mousedown', handleClickOutside);
         };
     }, [handleCloseMenu]);
+    const shouldShowBubbleMenu = useCallback(({ editor: currentEditor, state }: { editor: NonNullable<typeof editor>; state: NonNullable<typeof editor>['state'] }) => {
+        const selection = state.selection;
+        return !disabled && !readOnly && !lockInteraction && !contextMenuVisible && !hideBubbleMenu
+            && currentEditor.isEditable && currentEditor.isFocused
+            && selection instanceof TextSelection && !selection.empty
+            && !currentEditor.isActive('table') && !currentEditor.isActive('image')
+            && !!state.doc.textBetween(selection.from, selection.to, ' ').trim();
+    }, [disabled, readOnly, lockInteraction, contextMenuVisible, hideBubbleMenu]);
     const getBubbleMenuRect = useCallback(() => {
         if (!editor)
             return null;
@@ -634,11 +643,6 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({ value = '', onChange, p
 
                   <Tooltip arrow={false} color="white" styles={{ body: { color: 'rgba(0, 0, 0, 0.88)', lineHeight: 1.5 } }} title={t("插入图片")}>
                     <Upload accept="image/*" showUploadList={false} beforeUpload={(file) => {
-                    const isLt1M = file.size / 1024 / 1024 < 1;
-                    if (!isLt1M) {
-                        message.error(t("图片大小不能超过 1MB!"));
-                        return false;
-                    }
                     const reader = new FileReader();
                     reader.onload = (e) => {
                         const base64 = e.target?.result as string;
@@ -646,6 +650,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({ value = '', onChange, p
                             editor.chain().focus().setImage({ src: base64 }).run();
                         }
                     };
+                    reader.onerror = () => message.error(t("图片读取失败，请重试"));
                     reader.readAsDataURL(file);
                     return false;
                 }}>
@@ -688,7 +693,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({ value = '', onChange, p
           </div>)}
       </div>
 
-      {editor && !lockInteraction && !contextMenuVisible && !hideBubbleMenu && !editor.isActive('table') && !editor.isActive('image') && (<BubbleMenu editor={editor} className="editor-bubble-menu" pluginKey="bubbleMenu" getReferencedVirtualElement={getBubbleMenuRect} options={{
+      {editor && (<BubbleMenu editor={editor} className="editor-bubble-menu" pluginKey="bubbleMenu" shouldShow={shouldShowBubbleMenu} getReferencedVirtualElement={getBubbleMenuRect} options={{
                 placement: bubblePlacement,
                 offset: 10,
                 flip: true,

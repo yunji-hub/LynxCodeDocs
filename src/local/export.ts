@@ -24,14 +24,21 @@ export async function buildDocumentExport(name:string,chapters:any[],htmlMap:Rec
   if(tag==='a'&&/^(https?:|mailto:)/i.test(el.getAttribute('href')||''))return [new ExternalHyperlink({link:el.getAttribute('href')!,children})];
   return children;
  }
- function paragraph(nodes:Node[],options:IParagraphOptions={}):Paragraph{const imageOnly=nodes.some(n=>n.nodeType===1&&((n as Element).tagName==='IMG'||(n as Element).querySelector('img')))&&nodes.every(n=>!n.textContent?.trim());return new Paragraph({...imageOnly?{alignment:AlignmentType.CENTER,indent:{left:0,right:0,firstLine:0},spacing:{before:0,after:0,line:240},keepLines:true,snapToGrid:false}:{},...options,children:nodes.flatMap(node=>inline(node))});}
+ function paragraph(nodes:Node[],options:IParagraphOptions={}):Paragraph{
+  const hasImage=nodes.some(n=>n.nodeType===1&&((n as Element).tagName==='IMG'||(n as Element).querySelector('img')));
+  const imageOnly=hasImage&&nodes.every(n=>!n.textContent?.trim());
+  const inCell=nodes.some(n=>n.parentElement?.closest('td,th'));
+  // Word templates can indent in character units; zero both units to override inheritance.
+  return new Paragraph({...imageOnly?{alignment:AlignmentType.CENTER,spacing:{before:0,after:0,line:240},keepLines:true,snapToGrid:false}:{},...options,...(inCell||hasImage?{indent:{...options.indent,firstLine:0,firstLineChars:0}}:{}),children:nodes.flatMap(node=>inline(node))});
+ }
+
  function blocks(parent:Element,depth=0):Block[]{
   const result:Block[]=[];let pending:Node[]=[];const flush=()=>{if(pending.some(n=>n.nodeType===1||n.textContent?.trim()))result.push(paragraph(pending));pending=[];};
   for(const node of Array.from(parent.childNodes)){
    if(node.nodeType!==1){pending.push(node);continue;}const el=node as HTMLElement;const tag=el.tagName.toLowerCase();
    if(['p','div','section','article','blockquote','pre','ul','ol','table'].includes(tag)||/^h[1-6]$/.test(tag))flush();else{pending.push(node);continue;}
    if(tag==='table'){
-    const rows=Array.from(el.querySelectorAll('tr')).filter(row=>row.closest('table')===el).map(row=>new TableRow({children:Array.from(row.children).filter(cell=>['TD','TH'].includes(cell.tagName)).map(cell=>{const children=blocks(cell,depth);return new TableCell({columnSpan:Math.max(1,Number(cell.getAttribute('colspan'))||1),rowSpan:Math.max(1,Number(cell.getAttribute('rowspan'))||1),...(cell.tagName==='TH'?{shading:{fill:'F3F4F6'}}:{}),children:children.length?children:[new Paragraph('')]});})}));
+    const rows=Array.from(el.querySelectorAll('tr')).filter(row=>row.closest('table')===el).map(row=>new TableRow({children:Array.from(row.children).filter(cell=>['TD','TH'].includes(cell.tagName)).map(cell=>{const children=blocks(cell,depth);return new TableCell({columnSpan:Math.max(1,Number(cell.getAttribute('colspan'))||1),rowSpan:Math.max(1,Number(cell.getAttribute('rowspan'))||1),...(cell.tagName==='TH'?{shading:{fill:'F3F4F6'}}:{}),children:children.length?children:[new Paragraph({indent:{firstLine:0,firstLineChars:0}})]});})}));
     if(rows.length)result.push(new Table({rows,width:{size:100,type:WidthType.PERCENTAGE}}));continue;
    }
    if(tag==='ul'||tag==='ol'){
@@ -40,7 +47,7 @@ export async function buildDocumentExport(name:string,chapters:any[],htmlMap:Rec
     for(const li of Array.from(el.children).filter(c=>c.tagName==='LI')){const body=Array.from(li.childNodes).filter(n=>!(n.nodeType===1&&['UL','OL'].includes((n as Element).tagName)));result.push(paragraph(body,tag==='ol'?{numbering:{reference,level}}:{bullet:{level},indent:{left:360*(level+1),hanging:260}}));for(const child of Array.from(li.children).filter(c=>['UL','OL'].includes(c.tagName))){const wrapper=child.ownerDocument.createElement('div');wrapper.append(child.cloneNode(true));result.push(...blocks(wrapper,depth+1));}}
     continue;
    }
-   if(tag==='pre'){for(const line of (el.textContent||'').split('\n'))result.push(new Paragraph({children:[new TextRun({text:line,font:'Consolas',size:20})],spacing:{after:0}}));continue;}
+   if(tag==='pre'){for(const line of (el.textContent||'').split('\n'))result.push(new Paragraph({children:[new TextRun({text:line,font:'Consolas',size:20})],...(el.closest('td,th')?{indent:{firstLine:0,firstLineChars:0}}:{}),spacing:{after:0}}));continue;}
    if(['div','section','article'].includes(tag)&&el.querySelector('p,div,table,ul,ol,pre'))result.push(...blocks(el,depth));else result.push(paragraph(Array.from(el.childNodes),{...(tag==='blockquote'?{indent:{left:360}}:{}),...(el.style.textAlign?{alignment:el.style.textAlign==='center'?AlignmentType.CENTER:el.style.textAlign==='right'?AlignmentType.RIGHT:AlignmentType.LEFT}:{})}));
   }
   flush();return result;
