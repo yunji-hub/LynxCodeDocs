@@ -486,7 +486,7 @@ const DocumentModule: React.FC = () => {
                     return <span style={{ color: '#ff4d4f' }}>{failedText}</span>;
                 }
                 const popTitle = record.status === 0 ? t("确定完成并发布文档?") : (record.status === 2 ? t("确定进入编辑模式?") : '');
-                const nextStatus = record.status === 0 ? 3 : (record.status === 2 ? 0 : null);
+                const nextStatus = record.status === 0 ? 2 : (record.status === 2 ? 0 : null);
                 if (nextStatus === null) {
                     return <Tag color={statusInfo.color}>{statusInfo.text}</Tag>;
                 }

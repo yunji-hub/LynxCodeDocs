@@ -68,6 +68,8 @@
   "导入结果反馈": "Import feedback",
   "导出全部": "Export all",
   "导出当前页": "Export current page",
+  "导入结果": "Import results",
+  "审查规则_第{page}页.xlsx": "Review rules_page_{page}.xlsx",
   "导出为 Word": "Export as Word",
   "导出为 PDF": "Print / Save as PDF",
   "导出失败": "Export failed",

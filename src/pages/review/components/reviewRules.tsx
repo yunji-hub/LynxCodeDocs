@@ -308,7 +308,10 @@ const ReviewRules: React.FC = () => {
                 };
             }
         }
-        downloadWorkbook(wb, t("审查规则.xlsx"));
+        const fileName = isAll
+            ? t("审查规则.xlsx")
+            : t("审查规则_第{page}页.xlsx").replace('{page}', String(page));
+        downloadWorkbook(wb, fileName);
         message.success(t("导出成功"));
     };
     const exportItems: MenuProps['items'] = [
@@ -388,7 +391,7 @@ const ReviewRules: React.FC = () => {
                 { wch: 30 },
             ];
             ws['!cols'] = wscols;
-            downloadWorkbook(wb, `review-import-${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`);
+            downloadWorkbook(wb, `${t("导入结果")}-${dayjs().format('YYYYMMDD_HHmmss')}.xlsx`);
             loadData();
             setLoading(false);
         };
