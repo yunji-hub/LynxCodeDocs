@@ -57,4 +57,16 @@ const exportedHeadings=headings.filter(p=>/Chapter 3 Design|3\.1 Login flow|3\.1
 assert.equal(exportedHeadings.length,3);
 for(const heading of exportedHeadings){assert.equal(heading.getElementsByTagNameNS(w,'numId')[0]?.getAttributeNS(w,'val'),'0','explicitly suppress inherited template numbering');}
 assert.ok(paragraphs.some(p=>[...p.getElementsByTagNameNS(w,'numId')].some(n=>Number(n.getAttributeNS(w,'val'))>0)),'body list numbering must remain enabled');
-for(const artifact of artifacts)await fs.unlink(artifact);dom.window.close();console.log('Passed: local DOC/Markdown parsing, review confirmation/filtering/retry, reasoning suppression and rich DOCX export with nested chapter order.');
+// Exercise the editor's actual merged-table rule through save, parse and DOCX export.
+const editorSource=await fs.readFile('src/pages/document/edit.tsx','utf8');
+const tableRule=editorSource.match(/td\.addRule\('merged-table', \{[\s\S]*?\n\s*\}\);/)[0];
+const {transformSync}=require('esbuild');
+const td=new (require('turndown'))();td.use(require('turndown-plugin-gfm').gfm);
+new Function('td',transformSync(tableRule,{loader:'ts'}).code)(td);
+const merged=td.turndown('<table><tr><td rowspan="2">Across rows</td><td colspan="2">Across columns</td></tr><tr><td>B</td><td>C</td></tr></table>');
+assert.match(merged,/rowspan="2"/);assert.match(merged,/colspan="2"/);
+const mergedExport=await buildDocumentExport('Merged cells',[{id:'merged',title:'Table',content:merged}]);
+const mergedParts=unzipSync(await Packer.toBuffer(mergedExport.document));
+const mergedXml=strFromU8(mergedParts['word/document.xml']);
+assert.match(mergedXml,/w:gridSpan w:val="2"/);assert.match(mergedXml,/w:vMerge w:val="restart"/);assert.match(mergedXml,/w:vMerge w:val="continue"/);
+for(const artifact of artifacts)await fs.unlink(artifact);dom.window.close();console.log('Passed: local DOC/Markdown parsing, review confirmation/filtering/retry, reasoning suppression and rich DOCX export with nested chapter order and merged cells.');

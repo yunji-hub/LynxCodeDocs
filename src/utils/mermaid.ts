@@ -35,6 +35,8 @@ const MERMAID_SELECTOR = MERMAID_LANGUAGES
 type MermaidImageFormat = 'svg' | 'png';
 const MERMAID_EXPORT_MAX_EDGE = 4096;
 const MERMAID_EXPORT_SCALE = 3;
+const MERMAID_EXPORT_CACHE_SIZE = 32;
+const exportPngCache = new Map<string, string>();
 const MERMAID_QUOTE_REPLACEMENTS: Record<string, string> = {
     '“': '"',
     '”': '"',
@@ -341,19 +343,29 @@ const svgMarkupToPngDataUrl = async (svg: string) => {
     });
 };
 const svgDataUrlToPngDataUrl = async (svgUrl: string) => {
-    if (!svgUrl.startsWith('data:image/svg+xml')) {
-        return null;
+  if (!svgUrl.startsWith('data:image/svg+xml')) {
+    return null;
+  }
+  const cached = exportPngCache.get(svgUrl);
+  if (cached) return cached;
+
+  try {
+    const [, encoded = ''] = svgUrl.split(',', 2);
+    const svgMarkup = svgUrl.includes(';base64')
+      ? decodeURIComponent(escape(window.atob(encoded)))
+      : decodeURIComponent(encoded);
+    const png = await svgMarkupToPngDataUrl(svgMarkup);
+    if (png) {
+      const oldestKey = exportPngCache.keys().next().value;
+      if (exportPngCache.size >= MERMAID_EXPORT_CACHE_SIZE && oldestKey !== undefined) {
+        exportPngCache.delete(oldestKey);
+      }
+      exportPngCache.set(svgUrl, png);
     }
-    try {
-        const [, encoded = ''] = svgUrl.split(',', 2);
-        const svgMarkup = svgUrl.includes(';base64')
-            ? decodeURIComponent(escape(window.atob(encoded)))
-            : decodeURIComponent(encoded);
-        return svgMarkupToPngDataUrl(svgMarkup);
-    }
-    catch (error) {
-        return null;
-    }
+    return png;
+  } catch (error) {
+    return null;
+  }
 };
 const createHiddenMermaidContainer = () => {
     const container = document.createElement('div');

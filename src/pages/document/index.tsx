@@ -38,6 +38,7 @@ const DocumentModule: React.FC = () => {
         status: undefined,
         created_at: null,
     });
+    const [detailLoading, setDetailLoading] = useState(false);
     const [loading, setLoading] = useState<boolean>(false);
     const [createModalOpen, setCreateModalOpen] = useState<boolean>(false);
     const [startCreateModalOpen, setStartCreateModalOpen] = useState<boolean>(false);
@@ -221,26 +222,35 @@ const DocumentModule: React.FC = () => {
         }
     };
     type ButtonAction = 'startCreate' | 'editInfo' | 'copy' | 'edit' | 'view' | 'delete';
-    const checkDocumentBeforeAction = async (record: documentListItem, action: ButtonAction): Promise<boolean> => {
-        if (!record.id)
-            return false;
-        const res = await getDocumentDetail({ id: record.id });
-        if (!res || !res.data) {
+    const checkDocumentBeforeAction = async (
+        record: documentListItem,
+        action: ButtonAction,
+        detail?: documentListItem,
+    ): Promise<boolean> => {
+        if (!record.id) return false;
+
+        const doc = action === 'view'
+            ? record
+            : detail ?? (await getDocumentDetail({ id: record.id }))?.data;
+        if (!doc) {
             getList();
             return false;
         }
-        const doc = res.data;
+
         const status = Number(doc.status);
+
         if (status === 1) {
             message.warning(t("文档生成中，请稍后再试"));
             getList();
             return false;
         }
+
         if (status === 3) {
             message.warning(t("文档同步中，请稍后再试"));
             getList();
             return false;
         }
+
         if (status === 2) {
             if (action === 'startCreate') {
                 message.warning(t("已完成文档不能创作"));
@@ -258,11 +268,13 @@ const DocumentModule: React.FC = () => {
                 return false;
             }
         }
+
         if ((status === 0 || status === 4) && action === 'copy') {
             message.warning(t("编辑中文档不能复制"));
             getList();
             return false;
         }
+
         if (action === 'startCreate') {
             if (!doc.chapter || doc.chapter === 0) {
                 message.warning(t("请先生成目录"));
@@ -274,6 +286,7 @@ const DocumentModule: React.FC = () => {
                 return false;
             }
         }
+
         return true;
     };
     const handleStartCreate = async (record: documentListItem) => {
@@ -394,32 +407,26 @@ const DocumentModule: React.FC = () => {
         setUploadModalOpen(true);
     };
     const handleEditInfo = async (record: documentListItem) => {
-        const canProceed = await checkDocumentBeforeAction(record, 'editInfo');
-        if (!canProceed)
-            return;
-        if (!record.id)
-            return;
-        setLoading(true);
+        if (!record.id || detailLoading) return;
+
+        setDetailLoading(true);
         try {
-            const resetSuccess = await resetFailedDocStatusIfNeeded(record);
-            if (!resetSuccess) {
+            const detail = (await getDocumentDetail({ id: record.id }))?.data;
+            if (!detail) {
+                getList();
                 return;
             }
-            const res = await getDocumentDetail({ id: record.id });
-            if (res && res.data) {
-                if (Number(record.status) === 4) {
-                    res.data.status = 0;
-                    res.data.fail_reason = '';
-                }
-                setSelectedDocumentForEdit(res.data);
-                setCreateModalOpen(true);
-            }
-        }
-        catch (error) {
+            if (!(await checkDocumentBeforeAction(record, 'editInfo', detail))) return;
+            if (!(await resetFailedDocStatusIfNeeded(detail))) return;
+
+            setSelectedDocumentForEdit(Number(detail.status) === 4
+                ? { ...detail, status: 0, fail_reason: '' }
+                : detail);
+            setCreateModalOpen(true);
+        } catch {
             message.error(t("获取文档详情失败"));
-        }
-        finally {
-            setLoading(false);
+        } finally {
+            setDetailLoading(false);
         }
     };
     const columns: TableColumnsType<documentListItem> = [
@@ -534,7 +541,7 @@ const DocumentModule: React.FC = () => {
                 const isCompleted = record.status === 2;
                 return (<Space>
             <Button type="link" icon={<EditFilled />} onClick={() => handleStartCreate(record)} disabled={record.chapter === 0 || isGenerating || isCompleted}>{t("开始创作")}</Button>
-            <Button type="link" icon={<EditOutlined />} onClick={() => handleEditInfo(record)} disabled={isGenerating || isCompleted}>{t("修改")}</Button>
+            <Button type="link" icon={<EditOutlined />} onClick={() => handleEditInfo(record)} disabled={isGenerating || isCompleted || detailLoading}>{t("修改")}</Button>
             <Button type="link" icon={<CopyOutlined />} onClick={() => handleCopyDocument(record)} disabled={record.status !== 2}>{t("复制")}</Button>
             <Button type="link" icon={<EditOutlined />} onClick={async () => {
                         const canProceed = await checkDocumentBeforeAction(record, 'edit');
@@ -545,7 +552,7 @@ const DocumentModule: React.FC = () => {
                             return;
                         saveListState();
                         navigate(`/document/edit/${record.id}`);
-                    }} disabled={isGenerating || isCompleted}>{t("编辑")}</Button>
+                    }} disabled={isGenerating || isCompleted}>{t("撰写")}</Button>
             <Button type="link" icon={<FormOutlined />} onClick={async () => {
                         const canProceed = await checkDocumentBeforeAction(record, 'view');
                         if (!canProceed)

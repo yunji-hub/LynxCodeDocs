@@ -1,5 +1,5 @@
 import { t, useLanguage } from '@/local/i18n';
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { App, Modal, Table, Button, Space, Tag, Popconfirm } from 'antd';
 import { PlusOutlined, DeleteOutlined, DownloadOutlined } from '@ant-design/icons';
 import type { UploadFile, TableColumnsType } from 'antd';
@@ -38,15 +38,20 @@ const ReferenceModal: React.FC<ReferenceModalProps> = ({ open, onCancel, onOk, t
     const [referenceList, setReferenceList] = useState<ReferenceItem[]>([]);
     const [addModalOpen, setAddModalOpen] = useState<boolean>(false);
     const [loading, setLoading] = useState<boolean>(false);
-    useEffect(() => {
-        if (open && docId) {
-            loadReferences();
+    const requestIdRef = useRef(0);
+    const foregroundRequest = useRef(false);
+
+    const loadReferences = useCallback(async (preserveDrafts = false, silent = false) => {
+        if (!docId || (silent && foregroundRequest.current)) return;
+        const requestId = ++requestIdRef.current;
+        if (!silent) {
+            foregroundRequest.current = true;
+            setLoading(true);
         }
-    }, [open, docId]);
-    const loadReferences = async () => {
-        setLoading(true);
+
         try {
-            const res = await getDocumentReference(docId!, 1);
+            const res = await getDocumentReference(docId, 1);
+            if (requestId !== requestIdRef.current) return;
             if (res && res.code === 200 && Array.isArray(res.data)) {
                 const mappedList: ReferenceItem[] = res.data.map((item: any) => ({
                     id: String(item.id),
@@ -56,45 +61,70 @@ const ReferenceModal: React.FC<ReferenceModalProps> = ({ open, onCancel, onOk, t
                     chapters: item.reference_scope === '0' ? [] : item.reference_scope.split(','),
                     uniqueId: item.reference_doc_id,
                     filePath: item.reference_doc_path,
-                    rag_result: item.rag_result,
+                    rag_result: Number(item.rag_result),
                 }));
-                setReferenceList(mappedList);
+                setReferenceList(previous => {
+                    if (!preserveDrafts) return mappedList;
+
+                    const savedIds = new Set(mappedList.map(item => item.uniqueId));
+                    const drafts = previous.filter(item =>
+                        !/^\d+$/.test(item.id) && (!item.uniqueId || !savedIds.has(item.uniqueId)),
+                    );
+                    return [...mappedList, ...drafts];
+                });
+            }
+        } catch {
+            if (!silent && requestId === requestIdRef.current) message.error(t("加载参考资料失败"));
+        } finally {
+            if (!silent && requestId === requestIdRef.current) {
+                foregroundRequest.current = false;
+                setLoading(false);
             }
         }
-        catch (error) {
-            message.error(t("加载参考资料失败"));
-        }
-        finally {
-            setLoading(false);
-        }
-    };
+    }, [docId, message]);
+
+    useEffect(() => {
+        if (!open || !docId) return;
+
+        void loadReferences();
+        return () => {
+            requestIdRef.current += 1;
+            foregroundRequest.current = false;
+        };
+    }, [open, docId, loadReferences]);
+
+
     const handleAddReference = (newReference: ReferenceItem) => {
-        const existingRef = referenceList.find(ref => ref.uniqueId === newReference.uniqueId);
+        const existingRef = referenceList.find(
+            ref => newReference.uniqueId && ref.uniqueId === newReference.uniqueId
+        );
+
         if (existingRef) {
             message.warning(t("该文档已添加"));
             return;
         }
-        setReferenceList([...referenceList, newReference]);
+
+        setReferenceList(previous => [...previous, newReference]);
         message.success(t("添加成功"));
     };
+
     const handleDeleteReference = async (id: string) => {
         if (/^\d+$/.test(id)) {
             try {
                 const res = await deleteReference(id);
                 if (res && res.code === 200) {
                     message.success(t("删除成功"));
-                    loadReferences();
+                    await loadReferences(true);
                 }
-            }
-            catch (error) {
+            } catch (error) {
                 message.error(t("删除失败"));
             }
-        }
-        else {
-            setReferenceList(referenceList.filter(ref => ref.id !== id));
+        } else {
+            setReferenceList(previous => previous.filter(ref => ref.id !== id));
             message.success(t("删除成功"));
         }
     };
+
     const handleDownloadReference = async (record: ReferenceItem) => {
         if (record.type === 'local' && record.file && !record.filePath) {
             const url = URL.createObjectURL(record.file as any);

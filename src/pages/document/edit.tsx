@@ -231,8 +231,13 @@ const DocumentEdit: React.FC = () => {
             }
         });
         td.use(gfm);
+        td.addRule('merged-table', {
+            filter: node => node.nodeName === 'TABLE' && node.querySelector('[rowspan]:not([rowspan="1"]), [colspan]:not([colspan="1"])') !== null,
+            replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
+        });
         return td;
     }, []);
+    const chapterTreeSaveInProgress = useRef(false);
     const pendingChapterSave = React.useRef<Promise<unknown> | null>(null);
     const autoSaveRef = React.useRef({ selectedKey: '', currentContent: '', isGenerating: false });
     useEffect(() => {
@@ -379,6 +384,15 @@ const DocumentEdit: React.FC = () => {
             if (!id)
                 return;
             const res = await getDocumentDetail({ id });
+            if (isViewMode) {
+                const status = Number(res?.data?.status);
+                if (!res?.data || status === 1 || status === 3) {
+                    if (status === 1) message.warning(t("文档生成中，请稍后再试"));
+                    if (status === 3) message.warning(t("文档同步中，请稍后再试"));
+                    navigate('/document', { state: listState });
+                    return;
+                }
+            }
             if (res && res.data) {
                 setDocumentName(res.data.name || `${t("文档")} #${id}`);
                 setDocumentStatus(Number(res.data.status));
@@ -436,16 +450,16 @@ const DocumentEdit: React.FC = () => {
             }
         };
         fetchDocumentDetail();
-    }, [id]);
+    }, [id, isViewMode]);
     const refreshTree = async () => {
-        if (!id)
-            return;
+        if (!id) return false;
         const treeRes = await getChapterTree({ doc_id: id });
-        if (treeRes && treeRes.data) {
-            const numberedTree = applyNumbering(treeRes.data);
-            setTreeData(numberedTree);
-            setHasCatalog(numberedTree.length > 0);
-        }
+        if (!treeRes?.data) return false;
+
+        const numberedTree = applyNumbering(treeRes.data);
+        setTreeData(numberedTree);
+        setHasCatalog(numberedTree.length > 0);
+        return true;
     };
     const findNodeByKey = (nodes: TreeNodeData[], key: string): TreeNodeData | null => {
         for (const node of nodes) {
@@ -483,15 +497,9 @@ const DocumentEdit: React.FC = () => {
         });
     };
     const deleteNode = (nodes: TreeNodeData[], key: string): TreeNodeData[] => {
-        return nodes.filter(node => {
-            if (node.key === key) {
-                return false;
-            }
-            if (node.children) {
-                node.children = deleteNode(node.children, key);
-            }
-            return true;
-        });
+        return nodes.filter(node => node.key !== key).map(node =>
+            node.children ? { ...node, children: deleteNode(node.children, key) } : node,
+        );
     };
     const onSelect = async (selectedKeys: React.Key[]) => {
         if (selectedKeys.length > 0) {
@@ -665,26 +673,47 @@ const DocumentEdit: React.FC = () => {
         setIsEditingDocName(false);
         setEditingDocName('');
     };
-    const handleConfirmEdit = () => {
+    const saveChapterTree = async (updatedTree: TreeNodeData[], newChapterKey?: string) => {
+        if (!id || isViewMode || isGenerating || chapterTreeSaveInProgress.current) return false;
+
+        chapterTreeSaveInProgress.current = true;
+        try {
+            if (!(await checkDocumentAlive())) return false;
+            if (!(await saveChapter({ doc_id: id, tree_data: updatedTree }))) return false;
+
+            if (newChapterKey) {
+                const refreshed = await refreshTree().catch(() => false);
+                if (!refreshed) {
+                    // The chapter exists on the server. Discard the temporary key so it cannot be submitted again.
+                    setTreeData(syncLeafFlag(deleteNode(updatedTree, newChapterKey)));
+                    message.warning(t("章节已保存，目录刷新失败，请重新打开文档"));
+                }
+            } else {
+                setTreeData(updatedTree);
+                setHasCatalog(updatedTree.length > 0);
+            }
+            return true;
+        } catch {
+            message.error(t("保存目录失败，请重试"));
+            return false;
+        } finally {
+            chapterTreeSaveInProgress.current = false;
+        }
+    };
+
+    const handleConfirmEdit = async () => {
         if (!editingTitle.trim()) {
             message.warning(t("目录名称不能为空"));
             return;
         }
-        const updatedTree = updateNodeTitle(treeData, editingKey, editingTitle);
-        const numberedTree = applyNumbering(updatedTree);
-        setTreeData(numberedTree);
-        if (id) {
-            saveChapter({ doc_id: id, tree_data: numberedTree }).then(() => refreshTree());
-        }
-        if (addingKey === editingKey) {
-            message.success(t("创建成功"));
-            setAddingKey('');
-        }
-        else {
-            message.success(t("修改成功"));
-        }
+        const newChapterKey = addingKey === editingKey ? addingKey : undefined;
+        const updatedTree = applyNumbering(updateNodeTitle(treeData, editingKey, editingTitle));
+        if (!(await saveChapterTree(updatedTree, newChapterKey))) return;
+
+        if (newChapterKey) setAddingKey('');
         setEditingKey('');
         setEditingTitle('');
+        message.success(newChapterKey ? t("创建成功") : t("修改成功"));
     };
     const handleCancelEdit = () => {
         if (addingKey && addingKey === editingKey) {
@@ -703,15 +732,15 @@ const DocumentEdit: React.FC = () => {
             okText: t("确定"),
             cancelText: t("取消"),
             maskClosable: false,
-            onOk: () => {
-                const updatedTree = deleteNode(treeData, key);
-                setTreeData(updatedTree);
-                if (id) {
-                    saveChapter({ doc_id: id, tree_data: updatedTree }).then(() => refreshTree());
-                }
-                if (selectedKey === key) {
+            onOk: async () => {
+                const updatedTree = applyNumbering(syncLeafFlag(deleteNode(treeData, key)));
+                if (!(await saveChapterTree(updatedTree))) return;
+
+                if (selectedKey && !findNodeByKey(updatedTree, selectedKey)) {
                     setSelectedKey('');
                     setCurrentContent('');
+                    contentRef.current = '';
+                    lastSavedContentRef.current = '';
                 }
                 message.success(t("删除成功"));
             },
