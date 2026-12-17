@@ -3,7 +3,7 @@ import { complete } from './model';
 import { beginGeneration } from './generationGuard';
 import { parseDocumentBytes } from './parse';
 import { reviewDocument } from './review';
-import { renderPrompt, prompts, generateDocumentContent } from './prompts';
+import { renderPrompt, prompts, generateDocumentContent, chapterContext } from './prompts';
 type Row = Record<string, any>;
 const open = () => new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('genrev-open-source', 1); r.onupgradeneeded = () => r.result.createObjectStore('data'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 async function read(): Promise<Row> { const db = await open(); return new Promise((resolve, reject) => { const tx = db.transaction('data'); const r = tx.objectStore('data').get('workspace'); r.onsuccess = () => resolve(r.result || { documents: [], chapters: [], templates: [], references: [], uploads: [], rules: [], records: [] }); r.onerror = () => reject(r.error); tx.oncomplete = () => db.close(); }); }
@@ -28,8 +28,8 @@ function validateTree(nodes:any,depth=1,seen=new Set<any>(),keys=new Set<string>
  for(const node of nodes){if(!node||typeof node!=='object'||seen.has(node))throw new Error('Invalid chapter tree');seen.add(node);const title=String(node.originalTitle||node.title||'').trim();if(title.length>100)throw new Error('章节名称长度不能超过100个字符 / Chapter title exceeds 100 characters');const key=String(node.key||node.id||'');if(key&&keys.has(key))throw new Error('Duplicate chapter key');if(key)keys.add(key);validateTree(node.children||[],depth+1,seen,keys);}
 }
 function generationPrompt(db:Row,docId:any,chapterId:any,instruction:string){const doc=db.documents.find((r:Row)=>same(r.id,docId));const chapter=db.chapters.find((r:Row)=>same(r.id,chapterId)&&same(r.doc_id,docId));if(!doc||!chapter)throw new Error('Document or chapter not found');if(db.chapters.some((r:Row)=>same(r.parent_id,chapterId)))throw new Error('仅支持生成末级章节 / Only leaf chapters can be generated');
- const lines:string[]=[];const visit=(nodes:Row[],depth=1)=>nodes.forEach(n=>{lines.push('#'.repeat(depth)+' '+n.title);visit(n.children||[],depth+1)});visit(tree(db.chapters.filter((r:Row)=>same(r.doc_id,docId))));
- return context(db,docId,chapterId).then(ref=>renderPrompt('generate_content',{'doc.name':doc.name,req_desc:doc.req_desc||'',template_info:db.templates.find((r:Row)=>same(r.id,doc.template_id))?.text||'',ref_info:ref,tree_str:lines.join('\n'),current_title_display:chapter.title,gen_requirement_tip:instruction})+'\nUse the language of the document requirements and existing content, regardless of the language of these instructions.');
+ const location=chapterContext(db.chapters.filter((r:Row)=>same(r.doc_id,docId)),chapterId);
+ return context(db,docId,chapterId).then(ref=>renderPrompt('generate_content',{'doc.name':doc.name,req_desc:doc.req_desc||'',template_info:db.templates.find((r:Row)=>same(r.id,doc.template_id))?.text||'',ref_info:ref,parents:location?.parents||'无',current_title_display:location?.title||chapter.title,gen_requirement_tip:instruction})+'\nUse the language of the document requirements and existing content, regardless of the language of these instructions.');
 }
 async function persistGeneratedChapter(docId:any,chapterId:any,content:string){return serialized(async()=>{const data=await read();const doc=data.documents.find((r:Row)=>same(r.id,docId));const chapter=data.chapters.find((r:Row)=>same(r.id,chapterId)&&same(r.doc_id,docId));if(!doc||!chapter||![0,1].includes(Number(doc.status)))throw new Error('Generation target changed');chapter.content=content;await write(data);});}
 async function run(name: string, p: Row = {}): Promise<any> {

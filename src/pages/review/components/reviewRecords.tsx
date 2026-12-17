@@ -443,7 +443,9 @@ const ReviewRecords: React.FC = () => {
                         width: '33%',
                         render: (text: string) => <div style={{ whiteSpace: 'pre-wrap' }}>{text}</div>
                     },
-                ]} pagination={false} rowKey="tempId" bordered scroll={{ y: 500 }}/>) : null}
+                ]} pagination={false} rowKey="tempId" bordered scroll={{ y: 500 }}/>) : (
+                  <div style={{ color: 'var(--color-body)', lineHeight: 1.7 }}>{t("经审查，未发现文档中存在违反审查规则的内容。")}</div>
+                )}
             </div>) : null}
 
           {selectedRecord?.status === 3 && viewData.length > 0 ? (<div style={{ padding: '0 0 20px' }}>

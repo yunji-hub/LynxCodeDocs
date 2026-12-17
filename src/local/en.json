@@ -205,6 +205,7 @@
   "暂无文档": "No documents",
   "暂无规则": "No rules",
   "审查结果为空，无法下载": "No review results to download",
+  "经审查，未发现文档中存在违反审查规则的内容。": "The review found no content that violates the selected review rules.",
   "记录不存在或已被删除": "Record not found or deleted",
   "文件大小不能超过 1MB！": "File must be smaller than 1 MB",
   "图片读取失败，请重试": "Could not read the image. Please try again.",

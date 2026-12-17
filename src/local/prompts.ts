@@ -1,22 +1,31 @@
 import prompts from './prompts.json';
-// Synced from genrev_python test: common/document_prompts.py (270f335).
+// Synced from genrev_python test: common/document_prompts.py (c80ff1b).
 export const DOCUMENT_SYSTEM_MESSAGE=prompts.document_system+'\n'+prompts.generation_rules;
-export function referenceHints(material:unknown):string {
- if(!material)return '';
- const text=String(material);
- const dimensions=[...new Set(text.match(/项目背景|编写目的|适用范围|术语定义|需求分析|总体设计|详细设计|系统架构|业务流程|功能设计|接口设计|数据设计|安全设计|部署方案|验收标准|前置条件|输入参数|输出参数|处理逻辑|操作步骤|预期结果|异常处理|附录/g)||[])];
- const hints=dimensions.length?['组织维度包括'+dimensions.join('、')]:[];
+export function referenceLayout(content:boolean,...materials:unknown[]):string {
+ const texts=materials.map(value=>String(value||''));
+ if(content){
+  const formats=[[/^[ \t]*(?:[-*+]|\d+[.)、])[ \t]+/m,'列表'],[/\|[^\n|]*\|/,'表格'],[/```mermaid/,'图示']] as const;
+  const labels=formats.filter(([pattern])=>texts.some(text=>pattern.test(text))).map(([,label])=>label);
+  return labels.length?'适合时可采用'+labels.join('、')+'。':'';
+ }
  let depth=0;
- for(const match of text.matchAll(/^[ \t]*(?:(#{1,9})[ \t]+|(\d+(?:\.\d+)*)(?:[.、 \t]+))/gm))depth=Math.max(depth,match[1]?.length||match[2].split('.').length);
- if(depth)hints.push(`原文有${Math.min(depth,9)}级标题`);
- if(/^[ \t]*[-*+]\s+/m.test(text))hints.push('分点列举');
- if(/\|[^\n|]*\|/.test(text))hints.push('表格');
- if(text.includes('```mermaid'))hints.push('图示');
- return hints.join('，');
+ for(const text of texts)for(const match of text.matchAll(/^[ \t]*(?:(#{1,9})[ \t]+|(\d+(?:\.\d+)*)(?:[.、 \t]+))/gm))depth=Math.max(depth,match[1]?.length||match[2].split('.').length);
+ return depth?`可按需使用${Math.min(depth,3)}级标题结构。`:'';
+}
+export function chapterContext(rows:Record<string,any>[],chapterId:unknown){
+ const visit=(parent:string,path:string[],prefix:string):{parents:string;title:string}|undefined=>{
+  const children=rows.filter(row=>String(row.parent_id)===parent);
+  for(let index=0;index<children.length;index++){
+   const row=children[index],number=prefix?`${prefix}.${index+1}`:String(index+1),title=number+' '+row.title;
+   if(String(row.id)===String(chapterId))return {parents:path.join('\n'),title};
+   const found=visit(String(row.id),[...path,title],number);if(found)return found;
+  }
+ };
+ return visit('0',[],'');
 }
 export function renderPrompt(name:keyof typeof prompts,values:Record<string,unknown>){
  const generation=['generate_catalog','generate_catalog_steps','generate_content'].includes(name);
- const inputs=generation?{...values,template_info:referenceHints(values.template_info),ref_info:referenceHints(values.ref_info)}:values;
+ const inputs=generation?{...values,layout:referenceLayout(name==='generate_content',values.template_info,values.ref_info)}:values;
  const text=prompts[name].replace(/\{\{@(.*?)@\}\}/gs,(_match,key)=>{if(!(key in inputs))throw new Error(`Missing prompt value: ${key}`);return String(inputs[key]??'');});
  return generation?prompts.generation_rules+'\n\n'+text:text;
 }
