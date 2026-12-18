@@ -93,6 +93,19 @@ if (test) console.log('Local test package only. This package has not been Develo
 
 const artifact = path.join(release, `LynxCodeDocs-mac-${arch}-${pkg.version}.dmg`);
 if (!test) {
+  // The app's notarization ticket does not cover the subsequently created DMG.
+  const credentials = process.env.APPLE_KEYCHAIN_PROFILE
+    ? ['--keychain-profile', process.env.APPLE_KEYCHAIN_PROFILE]
+    : process.env.APPLE_API_KEY && process.env.APPLE_API_KEY_ID && process.env.APPLE_API_ISSUER
+      ? ['--key', process.env.APPLE_API_KEY, '--key-id', process.env.APPLE_API_KEY_ID, '--issuer', process.env.APPLE_API_ISSUER]
+      : ['--apple-id', process.env.APPLE_ID, '--password', process.env.APPLE_APP_SPECIFIC_PASSWORD, '--team-id', process.env.APPLE_TEAM_ID];
+  const submission = spawnSync('xcrun', ['notarytool', 'submit', artifact, ...credentials, '--wait', '--output-format', 'json'], { cwd: root, encoding: 'utf8', env: process.env });
+  if (submission.error || submission.status !== 0) {
+    throw submission.error || new Error(`DMG notarization failed: ${submission.stderr || submission.stdout}`);
+  }
+  const result = JSON.parse(submission.stdout);
+  if (result.status !== 'Accepted') throw new Error(`DMG notarization ${result.status}; submission ID: ${result.id}. Inspect it with xcrun notarytool log.`);
+  console.log(`DMG notarization accepted: ${result.id}`);
   run('xcrun', ['stapler', 'staple', artifact]);
   run('xcrun', ['stapler', 'validate', artifact]);
 }
