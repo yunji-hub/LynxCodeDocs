@@ -312,7 +312,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             name: normalizeDocumentName(submitData.name || ''),
             req_desc: submitData.description,
             req_info: submitData.req_info,
-            template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0
+            template_id: isEditMode ? submitData.template_id : (catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0)
         };
         setConfirmLoading(true);
         try {
@@ -694,7 +694,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             setCatalogLoading(true);
             const paramsToSign = {
                 name: currentName,
-                template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0,
+                template_id: isEditMode ? submitData.template_id : (catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0),
                 req_desc: submitData.description,
                 req_info: submitData.req_info,
                 requirement: catalogRequirement,
@@ -882,7 +882,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             name: normalizeDocumentName(submitData.name || ''),
             req_desc: submitData.description,
             req_info: submitData.req_info,
-            template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0
+            template_id: isEditMode ? submitData.template_id : (catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0)
         };
         let nextDocumentId = documentId;
         if (!nextDocumentId) {
@@ -1082,6 +1082,9 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
 
 
 
+      {isEditMode && <Form.Item label={t("文档模板")} name="template_id" initialValue={0}>
+        <Select size="large" loading={loadingTemplates} options={[{value: 0, label: t("无模板")}, ...templateList.map(item => ({value: item.id, label: item.name}))]} />
+      </Form.Item>}
       <Form.Item label={<span style={{ fontSize: 16, fontWeight: 500 }}>{t("需求描述")}</span>}>
         <Radio.Group value={descriptionType} onChange={(e) => {
             if (e.target.value === 'file') {
@@ -1159,16 +1162,16 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
 
       <div style={{ marginBottom: 24 }}>
         <div style={{ marginBottom: 12, fontSize: 16, fontWeight: 500, color: 'var(--color-title)' }}>{t("参考方式（可选）")}</div>
-        <Radio.Group value={catalogReferenceMode} onChange={e => setCatalogReferenceMode(e.target.value)} style={{ marginBottom: 12 }}>
+        <Radio.Group value={catalogReferenceMode} disabled={catalogLoading} onChange={e => { setCatalogReferenceMode(e.target.value); setCatalogTemplateId(undefined); setSelectedCatalogReference(undefined); }} style={{ marginBottom: 12 }}>
           <Radio value="template">{t("文档模板")}</Radio>
           <Radio value="history">{t("历史文档")}</Radio>
         </Radio.Group>
         {catalogReferenceMode === 'template' ? (
-          <Select style={{ width: '100%' }} size="large" placeholder={t("请选择文档模板")} value={catalogTemplateId} onChange={setCatalogTemplateId} loading={loadingTemplates} allowClear showSearch optionFilterProp="children">
+          <Select style={{ width: '100%' }} size="large" placeholder={t("请选择文档模板")} disabled={catalogLoading} value={catalogTemplateId} onChange={setCatalogTemplateId} loading={loadingTemplates} allowClear showSearch optionFilterProp="children">
             {templateList.map(item => <Select.Option key={item.id} value={item.id}>{item.name}</Select.Option>)}
           </Select>
         ) : (
-          <Select style={{ width: '100%' }} size="large" placeholder={t("选择参考文档")} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
+          <Select style={{ width: '100%' }} size="large" placeholder={t("选择参考文档")} disabled={catalogLoading} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
             {historyDocuments.map(doc => <Select.Option key={doc.id} value={doc.reference_doc_id || doc.id}>{doc.name}</Select.Option>)}
           </Select>
         )}
