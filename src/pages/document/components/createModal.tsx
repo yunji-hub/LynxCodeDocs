@@ -1171,7 +1171,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             {templateList.map(item => <Select.Option key={item.id} value={item.id}>{item.name}</Select.Option>)}
           </Select>
         ) : (
-          <Select style={{ width: '100%' }} size="large" placeholder={t("选择参考文档")} disabled={catalogLoading} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
+          <Select style={{ width: '100%' }} size="large" placeholder={t("请选择历史文档")} disabled={catalogLoading} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
             {historyDocuments.map(doc => <Select.Option key={doc.id} value={doc.reference_doc_id || doc.id}>{doc.name}</Select.Option>)}
           </Select>
         )}
