@@ -116,7 +116,7 @@ async function run(name: string, p: Row = {}): Promise<any> {
         return ok(r);
     }
     else if (op === 'list' || name === 'document/reference_list')
-        return ok(list(rows.map(r => collection === 'documents' ? { ...r, reference_doc_id: r.id, has_catalog: db.chapters.some((c: Row) => same(c.doc_id, r.id)) } : r), p));
+        return ok(list(rows.map(r => collection === 'documents' ? { ...r, template_name: db.templates.find((template: Row) => same(template.id, r.template_id))?.name || '', reference_doc_id: r.id, has_catalog: db.chapters.some((c: Row) => same(c.doc_id, r.id)) } : r), p));
     else if (op === 'detail') {
         const r = rows.find(r => same(r.id, p.id || p.chapter_id));
         if (!r)

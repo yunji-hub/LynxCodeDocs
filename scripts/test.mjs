@@ -46,6 +46,10 @@ assert.equal(download.file_name,'OriginalFile.MARKDOWN');assert.match(download.u
 await assert.rejects(service.post('document/template/add',{name:'Renamed template',file_name:'other.md',file_content:'data:text/plain;base64,eA=='}),/already exists/);
 await service.post('document/edit',{id:first.id,template_id:template.id});
 await assert.rejects(service.post('document/template/delete',{id:template.id}),/in use/);
+assert.equal((await service.get('document/list',{params:{name:'Test'}})).data.list.find(doc=>doc.id===first.id).template_name,'Renamed template','existing documents resolve their selected template name');
+await service.post('document/template/edit',{id:template.id,name:'Updated template'});
+assert.equal((await service.get('document/list',{params:{name:'Test'}})).data.list.find(doc=>doc.id===first.id).template_name,'Updated template','template renames are reflected without recreating documents');
+assert.equal((await service.get('document/list',{params:{name:'Test'}})).data.list.find(doc=>doc.id===clone.id).template_name,'','documents without a template remain empty');
 answer='Translated text';
 assert.equal(await (await service.stream({url:'document/ai_assistant',data:{doc_id:first.id,chapter_id:chapterId,requirement_type:4,selected_content:'Selected phrase'}})).text(),'Translated text');
 answer='# Introduction\n## Scope';
