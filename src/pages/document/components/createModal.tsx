@@ -1262,8 +1262,10 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         }
         .custom-textarea .ant-input-data-count {
           position: absolute;
-          bottom: 8px;
-          right: 12px;
+          bottom: 12px;
+                right: 24px;
+                transform: none;
+                white-space: nowrap;
           line-height: 1;
           margin-bottom: 0;
           background: transparent;
