@@ -49,3 +49,12 @@ html[data-theme='dark'] .document-edit-container .resize-handle::after {backgrou
 html[data-theme='dark'] .document-edit-container .tree-node-actions .ant-btn {color:#b4c1da!important;}
 html[data-theme='dark'] div[style*='background: linear-gradient'] {background:var(--color-surface-soft)!important;}
 html[data-theme='dark'] .editor-content-wrapper .ProseMirror ::selection {background:#485682;color:#f5f7ff;}
+
+/* Document navigation uses explicit light-theme colors in its embedded styles. */
+html[data-theme='dark'] .document-edit-header {background:var(--color-card-bg)!important;border-color:var(--color-card-border)!important;}
+html[data-theme='dark'] :is(.doc-edit-page-title-text,.doc-edit-back-btn) {color:var(--color-title)!important;}
+html[data-theme='dark'] .custom-tree .tree-node-title-text {color:var(--color-body);}
+html[data-theme='dark'] .custom-tree .ant-tree-node-content-wrapper:hover {background:var(--color-surface-tint)!important;}
+html[data-theme='dark'] .custom-tree .ant-tree-node-content-wrapper:hover .tree-node-title-text {color:var(--color-title);}
+html[data-theme='dark'] .custom-tree .ant-tree-node-selected .tree-node-title-text,
+html[data-theme='dark'] .custom-tree .ant-tree-node-content-wrapper.ant-tree-node-selected .tree-node-title-text {color:#a5b4fc;}
