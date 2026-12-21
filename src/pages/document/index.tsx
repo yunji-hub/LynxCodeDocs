@@ -317,6 +317,7 @@ const DocumentModule: React.FC = () => {
                 return;
             }
             await editDocument({ id: selectedDocument.id, status: 1 });
+            await getList();
             await generateAllDocument(selectedDocument.id, mode);
             message.success(`${t("生成完成")} (${mode === 'overwrite' ? t("覆盖原有") : t("跳过原有")})`);
         }

@@ -1770,8 +1770,9 @@ const DocumentEdit: React.FC = () => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     maxWidth: 260,
-                    background: '#e6f7ff',
-                    border: '1px solid #91d5ff',
+                    background: 'var(--color-surface-tint, #e6f7ff)',
+                    color: 'var(--color-body, #1677ff)',
+                    border: '1px solid var(--color-card-border, #91d5ff)',
                     borderRadius: '4px',
                     padding: '0 8px',
                     marginRight: '4px',
@@ -1823,7 +1824,8 @@ const DocumentEdit: React.FC = () => {
                 right: 12px;
                 line-height: 1;
                 margin-bottom: 0;
-                background: #fff;
+                background: transparent;
+                color: var(--color-secondary, #8c8c8c);
                 padding: 0 4px;
                 pointer-events: none;
                 z-index: 2;
