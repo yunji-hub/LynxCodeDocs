@@ -125,7 +125,7 @@
   "接口调用异常": "Operation failed",
   "请检查模型配置或服务商余额": "Check model configuration or provider balance",
   "模型认证失败，请检查密钥": "Model authentication failed. Check your API key.",
-  "历史文档": "Existing document",
+  "历史文档": "Historical documents",
   "本地上传": "Local upload",
   "来源": "Source",
   "参考范围": "Reference scope",
@@ -413,5 +413,6 @@
   "前往设置": "Open settings",
   "撰写": "Write",
   "章节已保存，目录刷新失败，请重新打开文档": "Chapter saved, but the outline could not be refreshed. Please reopen the document.",
-  "保存目录失败，请重试": "Failed to save the outline. Please retry."
+  "保存目录失败，请重试": "Failed to save the outline. Please retry.",
+  "参考方式（可选）": "Reference source (optional)"
 }

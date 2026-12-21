@@ -63,6 +63,8 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
     const [catalogEditingKey, setCatalogEditingKey] = useState<string>('');
     const [catalogEditingTitle, setCatalogEditingTitle] = useState<string>('');
     const [catalogAddingKey, setCatalogAddingKey] = useState<string>('');
+    const [catalogReferenceMode, setCatalogReferenceMode] = useState<'template' | 'history'>('template');
+    const [catalogTemplateId, setCatalogTemplateId] = useState<string | number | undefined>(undefined);
     const [selectedCatalogReference, setSelectedCatalogReference] = useState<string | undefined>(undefined);
     const [catalogHasGenerated, setCatalogHasGenerated] = useState<boolean>(false);
     const [catalogLoading, setCatalogLoading] = useState<boolean>(false);
@@ -114,6 +116,8 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         setCatalogEditingTitle('');
         setCatalogAddingKey('');
         setSelectedCatalogReference(undefined);
+        setCatalogReferenceMode('template');
+        setCatalogTemplateId(undefined);
         setCatalogHasGenerated(false);
         setCatalogLoading(false);
         setCatalogRequirement('');
@@ -133,6 +137,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
     useEffect(() => {
         if (open) {
             if (initialValues) {
+                setCatalogTemplateId(initialValues.template_id || undefined);
                 form.setFieldsValue({
                     name: initialValues.name,
                     template_id: initialValues.template_id || 0
@@ -307,7 +312,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             name: normalizeDocumentName(submitData.name || ''),
             req_desc: submitData.description,
             req_info: submitData.req_info,
-            template_id: submitData.template_id
+            template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0
         };
         setConfirmLoading(true);
         try {
@@ -689,11 +694,11 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             setCatalogLoading(true);
             const paramsToSign = {
                 name: currentName,
-                template_id: submitData.template_id,
+                template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0,
                 req_desc: submitData.description,
                 req_info: submitData.req_info,
                 requirement: catalogRequirement,
-                reference_id: selectedCatalogReference
+                reference_id: catalogReferenceMode === 'history' ? selectedCatalogReference : undefined
             };
             let latestParsedTree: TreeNodeData[] = [];
             const runGenerateCatalog = async () => {
@@ -877,7 +882,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
             name: normalizeDocumentName(submitData.name || ''),
             req_desc: submitData.description,
             req_info: submitData.req_info,
-            template_id: submitData.template_id
+            template_id: catalogReferenceMode === 'template' ? (catalogTemplateId || 0) : 0
         };
         let nextDocumentId = documentId;
         if (!nextDocumentId) {
@@ -1075,14 +1080,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         <Input placeholder={t("请输入文档名称")} size="large" style={{ borderRadius: 6 }} maxLength={DOCUMENT_NAME_MAX_LENGTH} showCount/>
       </Form.Item>
 
-      <Form.Item label={<span style={{ fontSize: 16, fontWeight: 500 }}>{t("文档模板")}</span>} name="template_id" initialValue={0}>
-        <Select placeholder={t("请选择文档模板")} size="large" style={{ borderRadius: 6 }} loading={loadingTemplates}>
-          <Select.Option value={0}>{t("无模板")}</Select.Option>
-          {templateList.map((item) => (<Select.Option key={item.id} value={item.id}>
-              {item.name}
-            </Select.Option>))}
-        </Select>
-      </Form.Item>
+
 
       <Form.Item label={<span style={{ fontSize: 16, fontWeight: 500 }}>{t("需求描述")}</span>}>
         <Radio.Group value={descriptionType} onChange={(e) => {
@@ -1160,12 +1158,20 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
       </div>
 
       <div style={{ marginBottom: 24 }}>
-        <div style={{ marginBottom: 12, fontSize: 16, fontWeight: 500, color: '#262626' }}>{t("参考文档（可选）")}</div>
-        <Select style={{ width: '100%' }} size="large" placeholder={t("选择参考文档")} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
-          {historyDocuments.map((doc) => (<Select.Option key={doc.id} value={doc.reference_doc_id || doc.id}>
-              {doc.name}
-            </Select.Option>))}
-        </Select>
+        <div style={{ marginBottom: 12, fontSize: 16, fontWeight: 500, color: 'var(--color-title)' }}>{t("参考方式（可选）")}</div>
+        <Radio.Group value={catalogReferenceMode} onChange={e => setCatalogReferenceMode(e.target.value)} style={{ marginBottom: 12 }}>
+          <Radio value="template">{t("文档模板")}</Radio>
+          <Radio value="history">{t("历史文档")}</Radio>
+        </Radio.Group>
+        {catalogReferenceMode === 'template' ? (
+          <Select style={{ width: '100%' }} size="large" placeholder={t("请选择文档模板")} value={catalogTemplateId} onChange={setCatalogTemplateId} loading={loadingTemplates} allowClear showSearch optionFilterProp="children">
+            {templateList.map(item => <Select.Option key={item.id} value={item.id}>{item.name}</Select.Option>)}
+          </Select>
+        ) : (
+          <Select style={{ width: '100%' }} size="large" placeholder={t("选择参考文档")} value={selectedCatalogReference} onChange={setSelectedCatalogReference} allowClear showSearch optionFilterProp="children">
+            {historyDocuments.map(doc => <Select.Option key={doc.id} value={doc.reference_doc_id || doc.id}>{doc.name}</Select.Option>)}
+          </Select>
+        )}
       </div>
 
       <div>

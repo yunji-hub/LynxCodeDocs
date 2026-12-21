@@ -20,7 +20,7 @@ export interface documentListItem {
   has_catalog?: boolean;
   req_desc?: string;
   req_info?: string;
-  template_id?: number;
+  template_id?: string | number;
   template_name?: string;
   reference_doc_id?: string;
   fail_reason?: string;
@@ -41,7 +41,7 @@ export interface addDocumentReq {
   status?: number;
   req_desc?: string;
   req_info?: string;
-  template_id?: number | null;
+  template_id?: string | number | null;
 }
 
 export interface addDocumentRes extends HttpRes {
@@ -56,7 +56,7 @@ export interface editDocumentReq {
   req_desc?: string;
   req_info?: string;
   is_del?: string | number;
-  template_id?: number | null;
+  template_id?: string | number | null;
 }
 
 export interface editDocumentRes extends HttpRes {
