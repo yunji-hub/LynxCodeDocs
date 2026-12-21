@@ -4,7 +4,7 @@
 
 需要 Node.js 22。首次执行 `npm ci`。
 
-当前发布版本为 0.1.0，发行文件包括 Windows x64 EXE，以及 macOS arm64（Apple Silicon）和 x64（Intel）DMG。请按操作系统和处理器架构选择安装包。发行附件的 SHA256SUMS.txt 提供安装包及源码 ZIP 的校验值。
+当前发布版本为 0.1.0，发行文件包括 Windows x64 EXE，以及 macOS arm64（Apple Silicon）和 x64（Intel）DMG。请按操作系统和处理器架构选择安装包。Release 仅保留这三个安装包及平台自动生成的 Source code (zip)、Source code (tar.gz)，共五个文件；安装包 SHA-256 校验值见发布说明，本地构建仍生成校验清单。
 
 源码：[GitHub](https://github.com/yunji-hub/LynxCodeDocs) / [Gitee](https://gitee.com/zhangshangyunji/lynxcodedocs)。
 发行版：[GitHub v0.1.0](https://github.com/yunji-hub/LynxCodeDocs/releases/tag/v0.1.0) / [Gitee v0.1.0](https://gitee.com/zhangshangyunji/lynxcodedocs/releases/tag/v0.1.0)。
