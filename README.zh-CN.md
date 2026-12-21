@@ -8,7 +8,7 @@
 
 [GitHub 发行版](https://github.com/yunji-hub/LynxCodeDocs/releases/tag/v0.1.0) | [Gitee 发行版](https://gitee.com/zhangshangyunji/lynxcodedocs/releases/tag/v0.1.0)
 
-0.1.0 当前提供 Windows x64 安装包，macOS arm64 和 x64 安装包尚未发布。
+0.1.0 提供 Windows x64 安装包，以及 macOS arm64（Apple Silicon）和 x64（Intel）DMG 安装包。
 
 ## Docker Compose 启动
 

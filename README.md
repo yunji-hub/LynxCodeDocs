@@ -8,7 +8,7 @@ A local-first AI document authoring and review app, built with React, TypeScript
 
 [GitHub Releases](https://github.com/yunji-hub/LynxCodeDocs/releases/tag/v0.1.0) | [Gitee Releases](https://gitee.com/zhangshangyunji/lynxcodedocs/releases/tag/v0.1.0)
 
-Version 0.1.0 currently provides a Windows x64 installer. macOS arm64 and x64 packages are not published yet.
+Version 0.1.0 provides a Windows x64 installer and macOS arm64 (Apple Silicon) and x64 (Intel) DMG installers.
 
 ## Start with Docker Compose
 
