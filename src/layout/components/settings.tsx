@@ -1,5 +1,6 @@
+import Select from './BoundedModelSelect';
 import { useEffect, useState } from 'react';
-import { Modal, Input, Select, Button, Tooltip, App } from 'antd';
+import { Modal, Input, Button, Tooltip, App } from 'antd';
 import { Gear, GearSix, Globe, MoonStars, Sun, Sparkle, Robot, Key, ArrowSquareOut, Check, X, Link } from '@phosphor-icons/react';
 import { PROVIDER_LIST, CUSTOM_URL_PROVIDERS, readSettings, readProvider, selectProvider, saveProvider, getProviderModels } from '@/local/model';
 import type { ModelInfo } from '@/local/modelCatalog';
