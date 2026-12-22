@@ -13,8 +13,8 @@ globalThis.ResizeObserver=class{observe(){}unobserve(){}disconnect(){}};
 const computed=window.getComputedStyle.bind(window);globalThis.getComputedStyle=window.getComputedStyle=element=>computed(element);
 globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globalThis.cancelAnimationFrame=window.cancelAnimationFrame.bind(window);
 localStorage.setItem('genrev-model-settings',JSON.stringify({provider:'Deepseek',providers:{Deepseek:{apiKey:'',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}}}));
-let catalogRequests=0;globalThis.fetch=async()=>{catalogRequests++;return new Response(JSON.stringify({data:[{id:'latest-official-model',name:'Latest official model'}]}));};
-const outfile=path.resolve('node_modules/.cache/genrev-settings-test.mjs');await fs.mkdir(path.dirname(outfile),{recursive:true});
+const catalogUrls=[];let catalogRequests=0;globalThis.fetch=async(url)=>{catalogUrls.push(String(url));catalogRequests++;return new Response(JSON.stringify({data:[{id:'latest-official-model',name:'Latest official model'}]}));};
+const outfile=path.resolve(`node_modules/.cache/genrev-settings-test-${process.pid}.mjs`);await fs.mkdir(path.dirname(outfile),{recursive:true});
 await build({entryPoints:['src/layout/components/settings.tsx'],bundle:true,platform:'node',format:'esm',packages:'external',banner:{js:"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"},outfile,alias:{'@':path.resolve('src'),'dayjs/locale/zh-cn':path.resolve('node_modules/dayjs/locale/zh-cn.js'),'dayjs/locale/en':path.resolve('node_modules/dayjs/locale/en.js')},loader:{'.less':'empty'},jsx:'automatic'});
 const React=await import('react');const {createRoot}=await import('react-dom/client');const {App}=await import('antd');const {default:Header}=await import(pathToFileURL(outfile).href);
 const {act}=React;const root=createRoot(document.getElementById('root'));const flush=()=>new Promise(resolve=>setTimeout(resolve,20));
@@ -27,6 +27,13 @@ await click(document.querySelector('.settings-quick-controls button'));assert.eq
 await click(document.querySelector('[aria-label="Switch to dark mode"]'));assert.equal(document.documentElement.dataset.theme,'dark');assert.equal(document.querySelector('[role="dialog"]'),dialog);assert.equal(input.value,'brand-new-custom-model');
 await fill(document.querySelector('#provider-api-key'),'my-provider-key');await click(document.querySelector('.settings-key-row button'));assert.equal(JSON.parse(localStorage.getItem('genrev-model-settings')).providers.Deepseek.apiKey,'my-provider-key');assert.ok(catalogRequests>0,'saving key refreshes official models');assert.equal(input.value,'brand-new-custom-model','catalog refresh must preserve a manually entered ID');
 await click(document.querySelector('.settings-quick-controls button'));assert.equal(localStorage.getItem('genrev-language'),'zh');assert.equal(document.querySelector('[role="dialog"]'),dialog);assert.ok(dialog.textContent.includes('\u5f53\u524d\u6a21\u578b'));
+localStorage.setItem('genrev-model-settings',JSON.stringify({provider:'Qwen',providers:{Qwen:{apiKey:'qwen-key',baseUrl:'https://qwen.example/v1',model:'qwen-plus'},Kimi:{apiKey:'kimi-key',baseUrl:'https://kimi.example/v1',model:'kimi-k2.5'}}}));
+await act(async()=>{window.dispatchEvent(new Event('genrev-open-settings'));await flush();});
+assert.ok(catalogUrls.includes('https://qwen.example/v1/models'));assert.ok(catalogUrls.includes('https://kimi.example/v1/models'),'opening settings fetches other configured providers too');
+let requestCount=catalogRequests;await fill(document.querySelector('#custom-model-id'),'custom-id');assert.equal(catalogRequests,requestCount,'editing a model ID does not fetch catalogs');
+await click(document.querySelector('.settings-refresh'));assert.ok(catalogRequests>=requestCount+2,'manual refresh fetches every configured provider');
+requestCount=catalogRequests;await fill(document.querySelector('#provider-base-url'),'https://changed.example/v1');assert.ok(catalogRequests>=requestCount+2,'editing the endpoint refreshes all configured providers immediately');
+assert.ok(catalogUrls.includes('https://changed.example/v1/models'));
 for(const provider of ['Qwen','Kimi']){
  localStorage.setItem('genrev-model-settings',JSON.stringify({provider,providers:{[provider]:{apiKey:'',baseUrl:'https://custom.example/v1',model:provider==='Qwen'?'qwen-plus':'kimi-k2.5'}}}));
  await act(async()=>{window.dispatchEvent(new Event('genrev-open-settings'));await flush();});
