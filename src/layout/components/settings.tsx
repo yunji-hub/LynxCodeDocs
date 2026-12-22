@@ -32,7 +32,7 @@ export default function Settings(){
  <div className="settings-tabs"><span><Sparkle size={17}/>{t('模型服务商')}</span></div>
  <div className="settings-panel">
  <section className="model-settings-section"><div className="settings-section-label"><Robot size={17}/>{t('当前模型')}</div>
- <div className="settings-field-grid"><Select aria-label={t('模型服务商')} value={provider} options={PROVIDER_LIST.map(p=>({value:p.name,label:p.name}))} onChange={changeProvider}/><Select aria-label={t('模型名称')} showSearch optionFilterProp="label" value={model} options={options} onChange={changeModel} loading={loading}/></div>
+ <div className="settings-field-grid"><Select aria-label={t('模型服务商')} value={provider} options={[...PROVIDER_LIST].sort((a,b)=>a.name.localeCompare(b.name,'en',{sensitivity:'base'})).map(p=>({value:p.name,label:p.name}))} onChange={changeProvider}/><Select aria-label={t('模型名称')} showSearch optionFilterProp="label" value={model} options={options} onChange={changeModel} loading={loading}/></div>
  <label className="settings-field-label" htmlFor="custom-model-id">{t('自定义模型 ID')}</label><Input id="custom-model-id" value={model} onChange={e=>changeModel(e.target.value)} placeholder={t('输入模型 ID，例如 deepseek-chat')}/>
  <Button type="link" className="settings-refresh" loading={loading} onClick={()=>setRevision(v=>v+1)}>{t(loading?'正在加载模型列表...':'刷新模型列表')}</Button>
  <p className="settings-catalog-hint">{t('保存 API Key 后自动获取厂商模型；失败时显示默认列表，也可手动输入模型 ID。')}</p>
