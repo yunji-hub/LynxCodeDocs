@@ -63,6 +63,8 @@ export async function fetchProviderModels(provider: string, apiKey = '', baseUrl
       if (!row || typeof row !== 'object') continue;
       const id = row.id ?? row.name;
       if (typeof id !== 'string' || !id.trim()) continue;
+      // Model Studio also hosts other vendors; this provider lists only Qwen families.
+      if (provider === 'Qwen' && !/(^|\/)(qwen|qwq|qvq)(?:[-\d.]|$)/i.test(id)) continue;
       if (provider === 'Google' && !row.supportedGenerationMethods?.includes('generateContent')) continue;
       if (row.capabilities?.completion_chat === false) continue;
       if (provider === 'Together' && row.type && row.type !== 'chat') continue;

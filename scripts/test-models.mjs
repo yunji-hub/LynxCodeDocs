@@ -39,10 +39,17 @@ console.log('Passed: provider isolation, custom IDs, live/default catalogs, pagi
 
 for(const provider of ['Kimi','Qwen']){
  model.selectProvider(provider);model.saveProvider(provider,{apiKey:provider+'-key',baseUrl:'https://custom.example/v1',model:provider==='Kimi'?'kimi-k2.5':'qwen-plus'});
- globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify({data:[{id:'live-model'}],choices:[{message:{content:'Result'}}]}));};
- assert.equal((await model.getProviderModels(provider))[0].name,'live-model');assert.equal(calls.at(-1).url,'https://custom.example/v1/models');
+ const liveModel=provider==='Qwen'?'qwen-plus-latest':'kimi-latest';
+ globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify({data:[{id:liveModel}],choices:[{message:{content:'Result'}}]}));};
+ assert.equal((await model.getProviderModels(provider))[0].name,liveModel);assert.equal(calls.at(-1).url,'https://custom.example/v1/models');
  await model.complete('Test',{temperature:0.7});assert.equal(calls.at(-1).url,'https://custom.example/v1/chat/completions');
  if(provider==='Kimi'){const body=JSON.parse(calls.at(-1).options.body);assert.deepEqual(body.thinking,{type:'disabled'});assert.equal(body.temperature,undefined);}
  globalThis.fetch=async()=>new Response('',{status:503});assert.ok((await model.getProviderModels(provider)).length>0);
 }
 console.log('Passed: Kimi/Qwen endpoints, saved keys, live catalog fallback and non-thinking completion.');
+
+globalThis.fetch=async()=>new Response(JSON.stringify({data:['deepseek-v4.1-flash','MiniMax/MiniMax-M4','qwen4-35b-a3b','glm-5.4','Qwen/Qwen3-32B','qwq-plus','qwen-embedding-v4'].map(id=>({id}))}));
+assert.deepEqual((await model.getProviderModels('Qwen')).map(m=>m.name),['qwen4-35b-a3b','Qwen/Qwen3-32B','qwq-plus'],'Qwen catalog excludes other vendors and embeddings');
+globalThis.fetch=async()=>new Response(JSON.stringify({data:[{id:'deepseek-chat'}]}));
+assert.ok((await model.getProviderModels('Qwen')).every(m=>m.name.startsWith('qwen')),'use built-in Qwen models when no matching models are returned');
+console.log('Passed: Qwen model-family filtering and empty filtered catalog fallback.');

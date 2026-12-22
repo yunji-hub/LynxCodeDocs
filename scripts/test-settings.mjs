@@ -27,5 +27,13 @@ await click(document.querySelector('.settings-quick-controls button'));assert.eq
 await click(document.querySelector('[aria-label="Switch to dark mode"]'));assert.equal(document.documentElement.dataset.theme,'dark');assert.equal(document.querySelector('[role="dialog"]'),dialog);assert.equal(input.value,'brand-new-custom-model');
 await fill(document.querySelector('#provider-api-key'),'my-provider-key');await click(document.querySelector('.settings-key-row button'));assert.equal(JSON.parse(localStorage.getItem('genrev-model-settings')).providers.Deepseek.apiKey,'my-provider-key');assert.ok(catalogRequests>0,'saving key refreshes official models');assert.equal(input.value,'brand-new-custom-model','catalog refresh must preserve a manually entered ID');
 await click(document.querySelector('.settings-quick-controls button'));assert.equal(localStorage.getItem('genrev-language'),'zh');assert.equal(document.querySelector('[role="dialog"]'),dialog);assert.ok(dialog.textContent.includes('\u5f53\u524d\u6a21\u578b'));
+for(const provider of ['Qwen','Kimi']){
+ localStorage.setItem('genrev-model-settings',JSON.stringify({provider,providers:{[provider]:{apiKey:'',baseUrl:'https://custom.example/v1',model:provider==='Qwen'?'qwen-plus':'kimi-k2.5'}}}));
+ await act(async()=>{window.dispatchEvent(new Event('genrev-open-settings'));await flush();});
+ const advanced=document.querySelector('.settings-advanced');assert.ok(advanced);assert.equal(advanced.open,false,'endpoint settings start collapsed');
+ assert.equal(document.querySelector('#provider-base-url').value,'https://custom.example/v1','preserve saved endpoint');
+ assert.equal(document.querySelector('.settings-field-grid .ant-select-selection-item').textContent,provider,'provider label has no Chinese suffix');
+ await click(advanced.querySelector('summary'));assert.equal(advanced.open,true,'advanced settings can expand');
+}
 await act(async()=>{root.unmount();await flush();});await fs.unlink(outfile);dom.window.close();
 console.log('Passed: language changes retain the open dialog, custom model input and API key draft; theme toggles in place; saving keys refreshes catalogs.');

@@ -5,7 +5,6 @@ import { fetchProviderModels, uniqueModels, type ModelInfo } from './modelCatalo
 export const PROVIDER_LIST = catalog;
 export const PROVIDER_URLS:Record<string,string> = {Anthropic:'https://api.anthropic.com/v1',OpenAI:'https://api.openai.com/v1',Google:'https://generativelanguage.googleapis.com/v1beta',Cohere:'https://api.cohere.com/v2',OpenRouter:'https://openrouter.ai/api/v1',Groq:'https://api.groq.com/openai/v1',HuggingFace:'https://router.huggingface.co/v1',xAI:'https://api.x.ai/v1',Deepseek:'https://api.deepseek.com/v1',Mistral:'https://api.mistral.ai/v1',Together:'https://api.together.xyz/v1',Kimi:'https://api.moonshot.cn/v1',Qwen:'https://dashscope.aliyuncs.com/compatible-mode/v1',Ollama:'http://localhost:11434',LMStudio:'http://localhost:1234',OpenAILike:''};
 export const CUSTOM_URL_PROVIDERS=['Ollama','LMStudio','OpenAILike'];
-export const EDITABLE_URL_PROVIDERS=[...CUSTOM_URL_PROVIDERS,'Kimi','Qwen'];
 export interface ModelConfig {provider?:string;baseUrl:string;apiKey:string;model:string}
 interface Settings {provider:string;providers:Record<string,{baseUrl:string;apiKey:string;model:string}>}
 function json(key:string,fallback:any){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch{return fallback}}
