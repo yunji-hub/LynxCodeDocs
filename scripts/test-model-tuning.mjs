@@ -65,3 +65,23 @@ select('Kimi','kimi-k2.6');globalThis.fetch=async(url,options)=>{requests.push(J
 await api.generateCatalogContent('文档名称：《登录需求文档》');assert.ok(requests[0].messages[1].content.includes('登录输入与校验'));
 select('Kimi','kimi-k2.6');await api.generateCatalogContent('文档名称：《库存设计文档》');assert.ok(!requests[0].messages[1].content.includes('以登录需求为例'),'login-specific guidance does not leak to unrelated documents');
 console.log('Passed: login-specific catalog detail is scoped to login documents.');
+
+for(const [name,budget] of [['qwen-turbo-0624',2000],['qwen1.5-7b-chat',2000],['qwen2.5-7b-instruct',4096],['qwen-plus-2024-08-06',4096]]){
+ select('Qwen',name);globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('Complete chapter');};
+ await api.generateChapterContent('Target chapter');assert.equal(requests.length,1);assert.equal(requests[0].model,name);assert.equal(requests[0].max_tokens,budget);assert.equal(requests[0].enable_thinking,undefined);
+}
+select('Qwen','user-selected-private-model');let rawCalls=0;
+globalThis.fetch=async(url,options)=>{const body=JSON.parse(options.body);requests.push(body);if(++rawCalls===1)return new Response('max_tokens must be between 1 and 2048',{status:400});return sse('Complete chapter');};
+await api.generateChapterContent('Target chapter');assert.deepEqual(requests.map(r=>r.model),['user-selected-private-model','user-selected-private-model']);assert.deepEqual(requests.map(r=>r.max_tokens),[8192,2048]);
+requests=[];await api.generateChapterContent('Target chapter');assert.equal(requests.length,1);assert.equal(requests[0].max_tokens,2048,'reuse explicitly reported server limit');
+requests=[];globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('partial','length');};
+await assert.rejects(()=>api.generateChapterContent('Target chapter'),error=>error.name==='ModelProviderOutputLimitError');assert.equal(requests.length,1,'do not regenerate at an unchanged provider cap');
+select('Qwen','qwen-turbo-0624');globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return new Response('maximum context length exceeded',{status:400});};
+await assert.rejects(()=>api.generateChapterContent('Full original requirement '.repeat(1000)),error=>error.name==='ModelInputBudgetError');assert.equal(requests.length,1);assert.ok(requests[0].messages[1].content.includes('Full original requirement '.repeat(1000)),'no silent input trimming');
+console.log('Passed: legacy Qwen budgets, explicit server output-limit negotiation, fixed model identity, full input preservation and no repeated calls at provider limits.');
+
+for(const provider of ['Kimi','Qwen']){
+ select(provider,provider==='Kimi'?'kimi-k2.6':'qwen2.5-7b-instruct');globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('Complete content');};
+ await api.complete('Task',{maxTokens:undefined});assert.ok(Number.isInteger(requests[0].max_tokens)&&requests[0].max_tokens>0,'always explicitly send a valid output budget');
+}
+console.log('Passed: every Kimi/Qwen completion explicitly sends max_tokens.');
