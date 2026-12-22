@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 const memory=new Map();globalThis.localStorage={getItem:k=>memory.get(k)||null,setItem:(k,v)=>memory.set(k,v)};globalThis.sessionStorage={getItem:()=>null};
-const compiled=await build({stdin:{contents:"export * from './src/local/model.ts';export * from './src/local/documentGeneration.ts';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
+const compiled=await build({stdin:{contents:"export * from './src/local/model.ts';export * from './src/local/documentGeneration.ts';export {prompts} from './src/local/prompts.ts';export {runChapterTasks} from './src/local/chapterTasks.ts';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',write:false});
 const api=await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 let requests=[];
 const sse=(content,finish='stop')=>new Response('data: '+JSON.stringify({choices:[{delta:{reasoning_content:'private reasoning',content},finish_reason:finish}]})+'\n\ndata: [DONE]\n\n');
@@ -30,3 +30,38 @@ for(const [provider,name] of [['Kimi','kimi-k2.6'],['Qwen','qwen-plus']]){
  await assert.rejects(()=>api.generateChapterContent('Target chapter'),/token limit/);assert.equal(requests.length,2,'stop after one expanded-budget retry');
 }
 console.log('Passed: model-family thinking parameters, fixed sampling, internally streamed responses, chapter budgets, preserved detail and bounded truncation retries.');
+
+select('Kimi','kimi-k2.6');
+globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('Full content');};
+await api.generateChapterContent('Target chapter: write 200 words only.');
+assert.ok(requests[0].messages[1].content.includes('write 200 words only.'));
+assert.ok(requests[0].messages[1].content.includes('1500'));
+assert.equal(requests[0].max_tokens,16384);assert.deepEqual(requests[0].thinking,{type:'disabled'});
+select('Kimi','kimi-k2.5');await api.generateChapterContent('Target chapter');assert.ok(!requests[0].messages[1].content.includes('1500'));
+console.log('Passed: Kimi 2.6 chapter-depth guidance preserves explicit user length and leaves other models unchanged.');
+
+select('Kimi','kimi-k2.6');await api.generateChapterContent(api.prompts.generation_rules+'\n\nTarget chapter');assert.ok(requests[0].messages[0].content.includes(api.prompts.generation_rules));assert.ok(!requests[0].messages[1].content.includes(api.prompts.generation_rules),'rules occur only in the system message');
+
+select('Kimi','kimi-k2.6');await api.generateCatalogContent(api.prompts.generation_rules+'\n\nTarget document: only three chapters.');
+assert.ok(requests[0].messages[1].content.includes('only three chapters.'));
+assert.ok(requests[0].messages[1].content.includes('8—12'));
+assert.equal(requests[0].max_tokens,8192);assert.deepEqual(requests[0].thinking,{type:'disabled'});
+assert.ok(!requests[0].messages[1].content.includes(api.prompts.generation_rules));
+select('Kimi','kimi-k2.6');globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return requests.length===1?sse('# Partial','length'):sse('# Full catalog');};
+assert.equal(await api.generateCatalogContent('Target document'),'# Full catalog');assert.deepEqual(requests.map(r=>r.max_tokens),[8192,16384]);
+console.log('Passed: Kimi 2.6 catalog depth guidance, explicit user scope, dedicated catalog system prompt and bounded output retry.');
+
+let running=0,peak=0;const completed=[];
+await api.runChapterTasks([1,2,3,4],2,async id=>{running++;peak=Math.max(peak,running);await new Promise(resolve=>setTimeout(resolve,5));completed.push(id);running--;});
+assert.equal(peak,2);assert.deepEqual(completed.sort(),[1,2,3,4]);
+const started=[];let saved=false;await assert.rejects(()=>api.runChapterTasks([1,2,3,4],2,async id=>{started.push(id);if(id===1)throw Error('failure');await new Promise(resolve=>setTimeout(resolve,10));saved=true;}),/failure/);
+assert.deepEqual(started,[1,2]);assert.equal(saved,true);
+let rejectTask;const gate=new Promise((resolve,reject)=>{rejectTask=reject;});let finishOther;const other=new Promise(resolve=>{finishOther=resolve;});let returned=false;
+const failedRun=api.runChapterTasks([1,2,3],2,async id=>{if(id===1)await gate;else{await other;saved=true;}}).catch(error=>{returned=true;throw error;});
+rejectTask(Error('failure'));await new Promise(resolve=>setTimeout(resolve,0));assert.equal(returned,false,'wait for in-flight saves before failure status');finishOther();await assert.rejects(()=>failedRun,/failure/);
+console.log('Passed: bounded chapter concurrency and failure handling await in-flight saves.');
+
+select('Kimi','kimi-k2.6');globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('# Catalog');};
+await api.generateCatalogContent('文档名称：《登录需求文档》');assert.ok(requests[0].messages[1].content.includes('登录输入与校验'));
+select('Kimi','kimi-k2.6');await api.generateCatalogContent('文档名称：《库存设计文档》');assert.ok(!requests[0].messages[1].content.includes('以登录需求为例'),'login-specific guidance does not leak to unrelated documents');
+console.log('Passed: login-specific catalog detail is scoped to login documents.');

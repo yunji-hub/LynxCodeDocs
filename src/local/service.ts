@@ -1,5 +1,6 @@
-import { generateChapterContent } from './documentGeneration';
-import { complete } from './model';
+import { generateChapterContent, generateCatalogContent } from './documentGeneration';
+import { complete, readConfig } from './model';
+import { runChapterTasks } from './chapterTasks';
 // All business data stays in IndexedDB. No backend, account or gateway requests.
 import { beginGeneration } from './generationGuard';
 import { parseDocumentBytes } from './parse';
@@ -30,7 +31,10 @@ function validateTree(nodes:any,depth=1,seen=new Set<any>(),keys=new Set<string>
 }
 function generationPrompt(db:Row,docId:any,chapterId:any,instruction:string){const doc=db.documents.find((r:Row)=>same(r.id,docId));const chapter=db.chapters.find((r:Row)=>same(r.id,chapterId)&&same(r.doc_id,docId));if(!doc||!chapter)throw new Error('Document or chapter not found');if(db.chapters.some((r:Row)=>same(r.parent_id,chapterId)))throw new Error('仅支持生成末级章节 / Only leaf chapters can be generated');
  const location=chapterContext(db.chapters.filter((r:Row)=>same(r.doc_id,docId)),chapterId);
- return context(db,docId,chapterId).then(ref=>renderPrompt('generate_content',{'doc.name':doc.name,req_desc:doc.req_desc||'',template_info:db.templates.find((r:Row)=>same(r.id,doc.template_id))?.text||'',ref_info:ref,parents:location?.parents||'无',current_title_display:location?.title||chapter.title,gen_requirement_tip:instruction})+'\nUse the language of the document requirements and existing content, regardless of the language of these instructions.');
+ const config=readConfig();
+ const siblings=config.provider==='Kimi'&&/^kimi-k2\.6(?:$|-)/i.test(config.model)?db.chapters.filter((r:Row)=>same(r.doc_id,docId)&&same(r.parent_id,chapter.parent_id)&&!same(r.id,chapterId)).map((r:Row)=>String(r.title)):[];
+ const scope=siblings.length?'\n【其他同级章节，仅用于划分写作边界，不在当前章节展开】\n'+siblings.join('\n'):'';
+ return context(db,docId,chapterId).then(ref=>renderPrompt('generate_content',{'doc.name':doc.name,req_desc:doc.req_desc||'',template_info:db.templates.find((r:Row)=>same(r.id,doc.template_id))?.text||'',ref_info:ref,parents:location?.parents||'无',current_title_display:location?.title||chapter.title,gen_requirement_tip:instruction})+scope+'\nUse the language of the document requirements and existing content, regardless of the language of these instructions.');
 }
 async function persistGeneratedChapter(docId:any,chapterId:any,content:string){return serialized(async()=>{const data=await read();const doc=data.documents.find((r:Row)=>same(r.id,docId));const chapter=data.chapters.find((r:Row)=>same(r.id,chapterId)&&same(r.doc_id,docId));if(!doc||!chapter||![0,1].includes(Number(doc.status)))throw new Error('Generation target changed');chapter.content=content;await write(data);});}
 async function run(name: string, p: Row = {}): Promise<any> {
@@ -179,13 +183,16 @@ async function stream({ url, data: p }: any): Promise<Response> {
     if (url === 'document/generate_all') {
         await serialized(async () => { const current = await read(); const d=current.documents.find((row:Row)=>same(row.id,p.doc_id));if(!d||![0,1].includes(Number(d.status)))throw new Error('Document is not editable'); d.status = 1; await write(current); });
         try {
-            for (const chapter of db.chapters.filter((r: Row) => same(r.doc_id, p.doc_id) && !db.chapters.some((child:Row)=>same(child.parent_id,r.id)) && (!p.chapter_ids?.length || p.chapter_ids.some((v: any) => same(v, r.id))) && (p.mode !== 'skip' || !hasChapterContent(r.content)))) {
+            const config=readConfig();
+            const concurrency=config.provider==='Kimi'&&/^kimi-k2\.6(?:$|-)/i.test(config.model)?2:1;
+            const pending=db.chapters.filter((r: Row) => same(r.doc_id, p.doc_id) && !db.chapters.some((child:Row)=>same(child.parent_id,r.id)) && (!p.chapter_ids?.length || p.chapter_ids.some((v: any) => same(v, r.id))) && (p.mode !== 'skip' || !hasChapterContent(r.content)));
+            await runChapterTasks(pending,concurrency,async(chapter:Row)=>{
                 const prompt=await generationPrompt(db,p.doc_id,chapter.id,p.instruction||'');
                 let text:string;
                 try{text=await generateChapterContent(prompt);}catch(error){throw new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`);}
                 if(!hasChapterContent(text))throw new Error('模型返回空章节内容，请重试 / Model returned empty chapter content');
                 await persistGeneratedChapter(p.doc_id,chapter.id,text);chapter.content=text;
-            }
+            });
             await serialized(async () => {
                 const current=await read();
                 const leaves=current.chapters.filter((r:Row)=>same(r.doc_id,p.doc_id)&&!current.chapters.some((child:Row)=>same(child.doc_id,p.doc_id)&&same(child.parent_id,r.id))&&(!p.chapter_ids?.length||p.chapter_ids.some((v:any)=>same(v,r.id))));
@@ -205,6 +212,7 @@ async function stream({ url, data: p }: any): Promise<Response> {
     else if(url==='document/ai_assistant'){const chapter=db.chapters.find((r:Row)=>same(r.id,p.chapter_id)&&same(r.doc_id,p.doc_id));const action=['处理','重写','扩写','缩写','翻译','解释'][p.requirement_type]||'处理';prompt=renderPrompt('ai_assistant',{doc_name:doc.name,chapter_name:chapter?.title||'',chapter_content:chapter?.content||'',doc_req_desc:doc.req_desc||'',selected_content:p.selected_content,instruction_tip:p.instruction||'',action_name:action,extra_rules:p.requirement_type===4?prompts.assistant_translation_rules:prompts.assistant_edit_rules});}
     else throw new Error('Unknown model operation');
     if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{const text=await generateChapterContent(prompt,chunk=>controller.enqueue(new TextEncoder().encode(chunk)),()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');controller.close();}catch(error){controller.error(error);}}}));
+    if(url.includes('generate_catalog'))return new Response(await generateCatalogContent(prompt));
     return new Response(await generateDocumentContent(prompt,complete));
 }
 export default { get: <T>(url: string, options: any = {}): Promise<T> => serialized(() => run(url, options.params)) as Promise<T>, post: <T>(url: string, data: any = {}, _options?: any): Promise<T> => serialized(() => run(url, data)) as Promise<T>, stream };
