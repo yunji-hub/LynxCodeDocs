@@ -11,8 +11,8 @@ for(const name of ['kimi-k2.5','kimi-k2.6','kimi-k2.6-preview']){
  select('Kimi',name);assert.equal(await api.complete('Review',{temperature:0}),'Complete content');assert.deepEqual(requests[0].thinking,{type:'disabled'});assert.equal(requests[0].temperature,undefined);
 }
 for(const name of ['kimi-k3','kimi-k3.1-pro','kimi-k2.7-code','kimi-k2-thinking']){
- select('Kimi',name);await api.complete('Test',{temperature:0});assert.equal(requests[0].thinking,undefined);assert.equal(requests[0].temperature,undefined);assert.equal(requests[0].max_tokens,16384);
- if(name.startsWith('kimi-k3'))assert.equal(requests[0].reasoning_effort,'low');
+ select('Kimi',name);await api.complete('Test',{temperature:0});assert.equal(requests[0].thinking,undefined);assert.equal(requests[0].temperature,undefined);assert.equal(requests[0].max_completion_tokens??requests[0].max_tokens,16384);
+ if(name.startsWith('kimi-k3')){assert.equal(requests[0].reasoning_effort,'low');assert.equal(requests[0].max_tokens,undefined);}
 }
 for(const name of ['qwen-plus','qwen-flash','qwen3-32b','qwen3.5-plus','qwen4-max']){
  select('Qwen',name);await api.complete('Test');assert.equal(requests[0].enable_thinking,false,name);
@@ -85,3 +85,13 @@ for(const provider of ['Kimi','Qwen']){
  await api.complete('Task',{maxTokens:undefined});assert.ok(Number.isInteger(requests[0].max_tokens)&&requests[0].max_tokens>0,'always explicitly send a valid output budget');
 }
 console.log('Passed: every Kimi/Qwen completion explicitly sends max_tokens.');
+
+for(const [provider,name] of [['Kimi','kimi-k2.6'],['Qwen','qwen-turbo-0624'],['Qwen','qwen2.5-7b-instruct'],['Qwen','unknown-user-model']]){
+ for(const budget of [undefined,0,-1,NaN,Infinity,1.5]){
+  select(provider,name);globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('Complete content');};
+  await api.complete('Task',{maxTokens:budget});assert.ok(Number.isInteger(requests[0].max_tokens)&&requests[0].max_tokens>0,name+' budget '+budget);assert.equal(requests[0].model,name);
+ }
+}
+console.log('Passed: explicit max_tokens remains a positive integer for missing, invalid and legacy-model options without model switching.');
+
+for(const [provider,name] of [['Kimi','kimi-k2.6'],['Kimi','kimi-k3.1-pro'],['Qwen','qwen2.5-7b-instruct']]){select(provider,name);globalThis.fetch=async(url,options)=>{requests.push(JSON.parse(options.body));return sse('Complete content');};await api.complete('Task');assert.equal(requests[0].max_input_tokens,undefined,'model input specification is not an invented chat parameter');assert.ok(Number.isInteger(requests[0].max_completion_tokens??requests[0].max_tokens));assert.ok(!(requests[0].max_tokens&&requests[0].max_completion_tokens),'only the supported output limit field is sent');}

@@ -61,11 +61,13 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(provider==='Deepseek')body.thinking={type:'disabled'};
  const policy=modelPolicy(provider,config.model);
  if(policy.stream&&(!Number.isInteger(body.max_tokens)||body.max_tokens<=0))body.max_tokens=policy.legacy?.output??(policy.kimiReasoning||policy.qwenReasoning?16384:8192);
- if(policy.legacy)body.max_tokens=legacyOutputBudget(policy.legacy,body.messages,options.maxTokens??policy.legacy.output);
+ if(policy.legacy)body.max_tokens=legacyOutputBudget(policy.legacy,body.messages,body.max_tokens);
  if(policy.qwenHybrid)body.enable_thinking=false;
  if(policy.kimiHybrid)body.thinking={type:'disabled'};
  if(policy.kimiHybrid||policy.kimiReasoning)delete body.temperature;
  if(policy.kimiReasoning&&/^kimi-k3(?:[.-]|$)/i.test(config.model))body.reasoning_effort='low';
+ // K3's official API deprecates max_tokens in favor of max_completion_tokens.
+ if(provider==='Kimi'&&/^kimi-k3(?:[.-]|$)/i.test(config.model)){body.max_completion_tokens=body.max_tokens;delete body.max_tokens;}
  if(policy.stream)body.stream=true;
  if(options.onChunk){body.stream=true;if(provider==='Google')endpoint=endpoint.replace(':generateContent',':streamGenerateContent')+'?alt=sse';}
  const url=new URL(endpoint);if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid model URL');
