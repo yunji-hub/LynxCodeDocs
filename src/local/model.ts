@@ -1,4 +1,5 @@
 import { beginGeneration } from './generationGuard';
+import { modelPolicy } from './modelPolicy';
 import { DOCUMENT_SYSTEM_MESSAGE, sanitizeDocumentContent } from './prompts';
 ﻿import catalog from './providers.json';
 import { fetchProviderModels, uniqueModels, type ModelInfo } from './modelCatalog';
@@ -41,7 +42,8 @@ export async function getProviderModels(provider:string):Promise<ModelInfo[]>{
 }
 export interface CompletionOptions {system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
 export async function complete(prompt:string,options:CompletionOptions={}):Promise<string>{
- options={maxTokens:8192,...options};
+ const config=readConfig(),policy=modelPolicy(config.provider||'',config.model);
+ options={maxTokens:policy.kimiReasoning||policy.qwenReasoning?16384:8192,...options};
  const finish=beginGeneration();
  try{return await requestCompletion(prompt,options);}finally{finish();}
 }
@@ -55,14 +57,18 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(options.maxTokens){if(provider==='Google')body.generationConfig={maxOutputTokens:options.maxTokens};else if(provider==='Ollama')body.options={num_predict:options.maxTokens};else body[provider==='OpenAI'&&/^(o[1-9]|gpt-5)/.test(config.model)?'max_completion_tokens':'max_tokens']=options.maxTokens;}
  if(options.temperature!==undefined){if(provider==='Google')body.generationConfig={...body.generationConfig,temperature:options.temperature};else if(provider==='Ollama')body.options={...body.options,temperature:options.temperature};else body.temperature=options.temperature;}
  if(provider==='Deepseek')body.thinking={type:'disabled'};
- if(provider==='Qwen')body.enable_thinking=false;
- if(provider==='Kimi'&&/^kimi-k2\.5(?:$|-)/.test(config.model)){body.thinking={type:'disabled'};delete body.temperature;}
+ const policy=modelPolicy(provider,config.model);
+ if(policy.qwenHybrid)body.enable_thinking=false;
+ if(policy.kimiHybrid)body.thinking={type:'disabled'};
+ if(policy.kimiHybrid||policy.kimiReasoning)delete body.temperature;
+ if(policy.kimiReasoning&&/^kimi-k3(?:[.-]|$)/i.test(config.model))body.reasoning_effort='low';
+ if(policy.stream)body.stream=true;
  if(options.onChunk){body.stream=true;if(provider==='Google')endpoint=endpoint.replace(':generateContent',':streamGenerateContent')+'?alt=sse';}
  const url=new URL(endpoint);if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid model URL');
  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(180000)});if(!response.ok)throw new Error(`Model HTTP ${response.status}: ${(await response.text()).slice(0,300)}`);
- if(options.onChunk){
+ if(body.stream){
  const reader=response.body!.getReader();const decoder=new TextDecoder();let buffer='',result='';
- const consume=(line:string)=>{line=line.trim();if(line.startsWith('data:'))line=line.slice(5).trim();else if(provider!=='Ollama')return;if(!line||line==='[DONE]')return;const d=JSON.parse(line);if(d.error)throw new Error(JSON.stringify(d.error));if(d.choices?.[0]?.finish_reason==='length'||d.stop_reason==='max_tokens'||d.delta?.stop_reason==='max_tokens'||d.candidates?.[0]?.finishReason==='MAX_TOKENS')throw new Error('Model output exceeded token limit');const chunk=d.choices?.[0]?.delta?.content||d.delta?.text||d.delta?.message?.content?.text||d.message?.content||d.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text||'').join('')||'';if(chunk){result+=chunk;options.onChunk!(chunk);}};
+ const consume=(line:string)=>{line=line.trim();if(line.startsWith('data:'))line=line.slice(5).trim();else if(provider!=='Ollama')return;if(!line||line==='[DONE]')return;const d=JSON.parse(line);if(d.error)throw new Error(JSON.stringify(d.error));if(d.choices?.[0]?.finish_reason==='length'||d.stop_reason==='max_tokens'||d.delta?.stop_reason==='max_tokens'||d.candidates?.[0]?.finishReason==='MAX_TOKENS')throw new Error('Model output exceeded token limit');const chunk=d.choices?.[0]?.delta?.content||d.delta?.text||d.delta?.message?.content?.text||d.message?.content||d.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text||'').join('')||'';if(chunk){result+=chunk;options.onChunk?.(chunk);}};
  try{while(true){const {done,value}=await reader.read();buffer+=decoder.decode(value,{stream:!done});const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);if(done){if(buffer)consume(buffer);break;}}}finally{reader.releaseLock();}return sanitizeDocumentContent(result);
  }
  const data=await response.json();if(data.choices?.[0]?.finish_reason==='length'||data.candidates?.[0]?.finishReason==='MAX_TOKENS'||data.stop_reason==='max_tokens'){const error=new Error('Model output exceeded token limit');error.name='ModelOutputLimitError';throw error;}const content=provider==='Anthropic'?data.content?.filter((p:any)=>p.type==='text').map((p:any)=>p.text).join(''):provider==='Google'?data.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||'').join(''):provider==='Cohere'?data.message?.content?.map((p:any)=>p.text||'').join(''):provider==='Ollama'?data.message?.content:data.choices?.[0]?.message?.content;

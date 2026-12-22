@@ -1,5 +1,6 @@
-// All business data stays in IndexedDB. No backend, account or gateway requests.
+import { generateChapterContent } from './documentGeneration';
 import { complete } from './model';
+// All business data stays in IndexedDB. No backend, account or gateway requests.
 import { beginGeneration } from './generationGuard';
 import { parseDocumentBytes } from './parse';
 import { reviewDocument } from './review';
@@ -181,7 +182,7 @@ async function stream({ url, data: p }: any): Promise<Response> {
             for (const chapter of db.chapters.filter((r: Row) => same(r.doc_id, p.doc_id) && !db.chapters.some((child:Row)=>same(child.parent_id,r.id)) && (!p.chapter_ids?.length || p.chapter_ids.some((v: any) => same(v, r.id))) && (p.mode !== 'skip' || !hasChapterContent(r.content)))) {
                 const prompt=await generationPrompt(db,p.doc_id,chapter.id,p.instruction||'');
                 let text:string;
-                try{text=await generateDocumentContent(prompt,complete);}catch(error){throw new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`);}
+                try{text=await generateChapterContent(prompt);}catch(error){throw new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`);}
                 if(!hasChapterContent(text))throw new Error('模型返回空章节内容，请重试 / Model returned empty chapter content');
                 await persistGeneratedChapter(p.doc_id,chapter.id,text);chapter.content=text;
             }
@@ -203,7 +204,7 @@ async function stream({ url, data: p }: any): Promise<Response> {
     else if(url==='document/generate_content'){editableDocument(db,p.doc_id);prompt=await generationPrompt(db,p.doc_id,p.chapter_id,p.instruction||'');}
     else if(url==='document/ai_assistant'){const chapter=db.chapters.find((r:Row)=>same(r.id,p.chapter_id)&&same(r.doc_id,p.doc_id));const action=['处理','重写','扩写','缩写','翻译','解释'][p.requirement_type]||'处理';prompt=renderPrompt('ai_assistant',{doc_name:doc.name,chapter_name:chapter?.title||'',chapter_content:chapter?.content||'',doc_req_desc:doc.req_desc||'',selected_content:p.selected_content,instruction_tip:p.instruction||'',action_name:action,extra_rules:p.requirement_type===4?prompts.assistant_translation_rules:prompts.assistant_edit_rules});}
     else throw new Error('Unknown model operation');
-    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let attempt=0;const text=await generateDocumentContent(prompt,async request=>{if(attempt++)controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e'));return complete(request,{onChunk:chunk=>controller.enqueue(new TextEncoder().encode(chunk))});});if(!hasChapterContent(text))throw new Error('Empty model content');controller.close();}catch(error){controller.error(error);}}}));
+    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{const text=await generateChapterContent(prompt,chunk=>controller.enqueue(new TextEncoder().encode(chunk)),()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');controller.close();}catch(error){controller.error(error);}}}));
     return new Response(await generateDocumentContent(prompt,complete));
 }
 export default { get: <T>(url: string, options: any = {}): Promise<T> => serialized(() => run(url, options.params)) as Promise<T>, post: <T>(url: string, data: any = {}, _options?: any): Promise<T> => serialized(() => run(url, data)) as Promise<T>, stream };

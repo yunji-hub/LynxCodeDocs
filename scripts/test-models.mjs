@@ -23,11 +23,11 @@ assert.equal((await model.getProviderModels('Deepseek'))[0].name,'new-model-from
 globalThis.fetch=async()=>new Response('',{status:503});assert.ok((await model.getProviderModels('Deepseek')).length>0,'catalog failure must preserve built-in models');
 for(const provider of ['Anthropic','Google','Cohere','Ollama','LMStudio','OpenAI','Deepseek','Kimi','Qwen']){
  model.selectProvider(provider);model.saveProvider(provider,{model:'test-model',apiKey:'provider-key'});
- globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});const data=provider==='Anthropic'?{content:[{type:'text',text:'Result'}]}:provider==='Google'?{candidates:[{content:{parts:[{text:'Result'}]}}]}:provider==='Cohere'?{message:{content:[{text:'Result'}]}}:provider==='Ollama'?{message:{content:'Result'}}:{choices:[{message:{content:'Result'}}]};return new Response(JSON.stringify(data));};
+ globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});const data=provider==='Anthropic'?{content:[{type:'text',text:'Result'}]}:provider==='Google'?{candidates:[{content:{parts:[{text:'Result'}]}}]}:provider==='Cohere'?{message:{content:[{text:'Result'}]}}:provider==='Ollama'?{message:{content:'Result'}}:{choices:[{message:{content:'Result'}}]};return new Response(['Kimi','Qwen'].includes(provider)?'data: '+JSON.stringify({choices:[{delta:{content:'Result'}}]})+'\n\ndata: [DONE]\n\n':JSON.stringify(data));};
  assert.equal(await model.complete('Test'),'Result',provider+' completion adapter');
  const request=calls.at(-1);assert.ok(!request.url.includes('provider-key'));
  if(['Kimi','Qwen'].includes(provider)){assert.ok(request.url.startsWith(model.PROVIDER_URLS[provider]));assert.ok(request.url.endsWith('/chat/completions'));assert.equal(request.options.headers.Authorization,'Bearer provider-key');assert.equal(model.hasModelConfiguration(),true);}
- if(provider==='Qwen')assert.equal(JSON.parse(request.options.body).enable_thinking,false);
+ if(provider==='Qwen')assert.equal(JSON.parse(request.options.body).enable_thinking,undefined,'unknown model IDs retain their API defaults');
  if(provider==='Anthropic'){assert.ok(request.url.endsWith('/v1/messages'));assert.equal(request.options.headers['x-api-key'],'provider-key');}
  if(provider==='Google')assert.ok(request.url.includes(':generateContent'));
  if(provider==='Ollama')assert.ok(request.url.endsWith('/api/chat'));
@@ -40,7 +40,7 @@ console.log('Passed: provider isolation, custom IDs, live/default catalogs, pagi
 for(const provider of ['Kimi','Qwen']){
  model.selectProvider(provider);model.saveProvider(provider,{apiKey:provider+'-key',baseUrl:'https://custom.example/v1',model:provider==='Kimi'?'kimi-k2.5':'qwen-plus'});
  const liveModel=provider==='Qwen'?'qwen-plus-latest':'kimi-latest';
- globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});return new Response(JSON.stringify({data:[{id:liveModel}],choices:[{message:{content:'Result'}}]}));};
+ globalThis.fetch=async(url,options)=>{calls.push({url:String(url),options});return new Response(options?.method==='POST'?'data: '+JSON.stringify({choices:[{delta:{content:'Result'}}]})+'\n\ndata: [DONE]\n\n':JSON.stringify({data:[{id:liveModel}]}));};
  assert.equal((await model.getProviderModels(provider))[0].name,liveModel);assert.equal(calls.at(-1).url,'https://custom.example/v1/models');
  await model.complete('Test',{temperature:0.7});assert.equal(calls.at(-1).url,'https://custom.example/v1/chat/completions');
  if(provider==='Kimi'){const body=JSON.parse(calls.at(-1).options.body);assert.deepEqual(body.thinking,{type:'disabled'});assert.equal(body.temperature,undefined);}
