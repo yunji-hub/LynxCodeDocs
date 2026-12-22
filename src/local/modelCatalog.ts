@@ -1,6 +1,8 @@
 export interface ModelInfo {name:string;label?:string;provider:string;maxTokenAllowed?:number}
 
 const endpoints: Record<string, string> = {
+  Kimi: 'https://api.moonshot.cn/v1/models',
+  Qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1/models',
   OpenAI: 'https://api.openai.com/v1/models',
   Anthropic: 'https://api.anthropic.com/v1/models',
   Google: 'https://generativelanguage.googleapis.com/v1beta/models',

@@ -3,8 +3,9 @@ import { DOCUMENT_SYSTEM_MESSAGE, sanitizeDocumentContent } from './prompts';
 ﻿import catalog from './providers.json';
 import { fetchProviderModels, uniqueModels, type ModelInfo } from './modelCatalog';
 export const PROVIDER_LIST = catalog;
-export const PROVIDER_URLS:Record<string,string> = {Anthropic:'https://api.anthropic.com/v1',OpenAI:'https://api.openai.com/v1',Google:'https://generativelanguage.googleapis.com/v1beta',Cohere:'https://api.cohere.com/v2',OpenRouter:'https://openrouter.ai/api/v1',Groq:'https://api.groq.com/openai/v1',HuggingFace:'https://router.huggingface.co/v1',xAI:'https://api.x.ai/v1',Deepseek:'https://api.deepseek.com/v1',Mistral:'https://api.mistral.ai/v1',Together:'https://api.together.xyz/v1',Ollama:'http://localhost:11434',LMStudio:'http://localhost:1234',OpenAILike:''};
+export const PROVIDER_URLS:Record<string,string> = {Anthropic:'https://api.anthropic.com/v1',OpenAI:'https://api.openai.com/v1',Google:'https://generativelanguage.googleapis.com/v1beta',Cohere:'https://api.cohere.com/v2',OpenRouter:'https://openrouter.ai/api/v1',Groq:'https://api.groq.com/openai/v1',HuggingFace:'https://router.huggingface.co/v1',xAI:'https://api.x.ai/v1',Deepseek:'https://api.deepseek.com/v1',Mistral:'https://api.mistral.ai/v1',Together:'https://api.together.xyz/v1',Kimi:'https://api.moonshot.cn/v1',Qwen:'https://dashscope.aliyuncs.com/compatible-mode/v1',Ollama:'http://localhost:11434',LMStudio:'http://localhost:1234',OpenAILike:''};
 export const CUSTOM_URL_PROVIDERS=['Ollama','LMStudio','OpenAILike'];
+export const EDITABLE_URL_PROVIDERS=[...CUSTOM_URL_PROVIDERS,'Kimi','Qwen'];
 export interface ModelConfig {provider?:string;baseUrl:string;apiKey:string;model:string}
 interface Settings {provider:string;providers:Record<string,{baseUrl:string;apiKey:string;model:string}>}
 function json(key:string,fallback:any){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch{return fallback}}
@@ -35,7 +36,7 @@ export async function getProviderModels(provider:string):Promise<ModelInfo[]>{
  const response=await fetch(url,{headers:config.apiKey?{Authorization:`Bearer ${config.apiKey}`}:{},signal:AbortSignal.timeout(10000)});
  if(!response.ok)throw new Error('Catalog HTTP '+response.status);const data=await response.json();const rows=data.data||data.models;if(!Array.isArray(rows))throw new Error('Invalid model catalog');
  models=rows.map((r:any)=>({name:r.id||r.name,label:r.display_name||r.name||r.id,provider}));
- }else models=await fetchProviderModels(provider,config.apiKey);
+ }else models=await fetchProviderModels(provider,config.apiKey,['Kimi','Qwen'].includes(provider)?config.baseUrl:undefined);
  return models.length?uniqueModels(models):fallback;
  }catch{return fallback;}
 }
@@ -55,6 +56,8 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(options.maxTokens){if(provider==='Google')body.generationConfig={maxOutputTokens:options.maxTokens};else if(provider==='Ollama')body.options={num_predict:options.maxTokens};else body[provider==='OpenAI'&&/^(o[1-9]|gpt-5)/.test(config.model)?'max_completion_tokens':'max_tokens']=options.maxTokens;}
  if(options.temperature!==undefined){if(provider==='Google')body.generationConfig={...body.generationConfig,temperature:options.temperature};else if(provider==='Ollama')body.options={...body.options,temperature:options.temperature};else body.temperature=options.temperature;}
  if(provider==='Deepseek')body.thinking={type:'disabled'};
+ if(provider==='Qwen')body.enable_thinking=false;
+ if(provider==='Kimi'&&/^kimi-k2\.5(?:$|-)/.test(config.model)){body.thinking={type:'disabled'};delete body.temperature;}
  if(options.onChunk){body.stream=true;if(provider==='Google')endpoint=endpoint.replace(':generateContent',':streamGenerateContent')+'?alt=sse';}
  const url=new URL(endpoint);if(!['http:','https:'].includes(url.protocol))throw new Error('Invalid model URL');
  const response=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:AbortSignal.timeout(180000)});if(!response.ok)throw new Error(`Model HTTP ${response.status}: ${(await response.text()).slice(0,300)}`);

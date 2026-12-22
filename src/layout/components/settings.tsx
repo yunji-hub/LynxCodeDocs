@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Input, Select, Button, Tooltip, App } from 'antd';
 import { Gear, GearSix, Globe, MoonStars, Sun, Sparkle, Robot, Key, ArrowSquareOut, Check, X, Link } from '@phosphor-icons/react';
-import { PROVIDER_LIST, CUSTOM_URL_PROVIDERS, readSettings, readProvider, selectProvider, saveProvider, getProviderModels } from '@/local/model';
+import { PROVIDER_LIST, EDITABLE_URL_PROVIDERS, readSettings, readProvider, selectProvider, saveProvider, getProviderModels } from '@/local/model';
 import type { ModelInfo } from '@/local/modelCatalog';
 import { setColorMode, useColorMode } from '@/local/appearance';
 import { language, setLanguage, t, useLanguage } from '@/local/i18n';
@@ -31,7 +31,7 @@ export default function Settings(){
  <div className="settings-tabs"><span><Sparkle size={17}/>{t('模型服务商')}</span></div>
  <div className="settings-panel">
  <section className="model-settings-section"><div className="settings-section-label"><Robot size={17}/>{t('当前模型')}</div>
- <div className="settings-field-grid"><Select aria-label={t('模型服务商')} value={provider} options={PROVIDER_LIST.map(p=>({value:p.name,label:p.name}))} onChange={changeProvider}/><Select aria-label={t('模型名称')} showSearch optionFilterProp="label" value={model} options={options} onChange={changeModel} loading={loading}/></div>
+ <div className="settings-field-grid"><Select aria-label={t('模型服务商')} value={provider} options={PROVIDER_LIST.map(p=>({value:p.name,label:p.name==='Qwen'&&language()==='zh'?'Qwen（千问）':p.name}))} onChange={changeProvider}/><Select aria-label={t('模型名称')} showSearch optionFilterProp="label" value={model} options={options} onChange={changeModel} loading={loading}/></div>
  <label className="settings-field-label" htmlFor="custom-model-id">{t('自定义模型 ID')}</label><Input id="custom-model-id" value={model} onChange={e=>changeModel(e.target.value)} placeholder={t('输入模型 ID，例如 deepseek-chat')}/>
  <Button type="link" className="settings-refresh" loading={loading} onClick={()=>setRevision(v=>v+1)}>{t(loading?'正在加载模型列表...':'刷新模型列表')}</Button>
  <p className="settings-catalog-hint">{t('保存 API Key 后自动获取厂商模型；失败时显示默认列表，也可手动输入模型 ID。')}</p>
@@ -39,7 +39,7 @@ export default function Settings(){
  <section className="model-settings-section"><label className="settings-section-label" htmlFor="provider-api-key"><Key size={17}/>{provider} API Key</label><div className="settings-key-row"><Input.Password id="provider-api-key" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder={t('输入 API Key')} autoComplete="off"/><Button type="primary" icon={<Check size={16}/>} onClick={saveKey}>{t('保存')}</Button></div>
  {current.getApiKeyLink&&<a href={current.getApiKeyLink} target="_blank" rel="noreferrer" className="settings-key-link"><ArrowSquareOut size={14}/>{'labelForGetApiKey' in current?current.labelForGetApiKey:t('获取 API Key')}</a>}
  </section>
- {CUSTOM_URL_PROVIDERS.includes(provider)&&<section className="model-settings-section"><label className="settings-section-label" htmlFor="provider-base-url"><Link size={17}/>{t('接口地址')}</label><Input id="provider-base-url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} onBlur={saveBaseUrl} onPressEnter={saveBaseUrl} placeholder="https://api.example.com/v1"/></section>}
+ {EDITABLE_URL_PROVIDERS.includes(provider)&&<section className="model-settings-section"><label className="settings-section-label" htmlFor="provider-base-url"><Link size={17}/>{t('接口地址')}</label><Input id="provider-base-url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} onBlur={saveBaseUrl} onPressEnter={saveBaseUrl} placeholder="https://api.example.com/v1"/></section>}
  </div>
  <div className="settings-footer"><span>{t('界面偏好')}</span><div className="settings-quick-controls"><Tooltip title={t('切换语言')}><button aria-label={t('切换语言')} onClick={()=>setLanguage(language()==='zh'?'en':'zh')}><Globe size={18}/><span>{language()==='zh'?'ZH':'EN'}</span></button></Tooltip><span className="settings-control-divider"/><Tooltip title={mode==='dark'?t('切换浅色模式'):t('切换深色模式')}><button aria-label={mode==='dark'?t('切换浅色模式'):t('切换深色模式')} aria-pressed={mode==='dark'} onClick={()=>setColorMode(mode==='dark'?'light':'dark')}>{mode==='dark'?<Sun size={21}/>:<MoonStars size={21}/>}</button></Tooltip></div></div>
  </Modal></>;

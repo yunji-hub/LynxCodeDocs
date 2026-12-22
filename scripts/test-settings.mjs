@@ -15,7 +15,7 @@ globalThis.requestAnimationFrame=window.requestAnimationFrame.bind(window);globa
 localStorage.setItem('genrev-model-settings',JSON.stringify({provider:'Deepseek',providers:{Deepseek:{apiKey:'',baseUrl:'https://api.deepseek.com/v1',model:'deepseek-flash'}}}));
 let catalogRequests=0;globalThis.fetch=async()=>{catalogRequests++;return new Response(JSON.stringify({data:[{id:'latest-official-model',name:'Latest official model'}]}));};
 const outfile=path.resolve('node_modules/.cache/genrev-settings-test.mjs');await fs.mkdir(path.dirname(outfile),{recursive:true});
-await build({entryPoints:['src/layout/components/settings.tsx'],bundle:true,platform:'node',format:'esm',packages:'external',outfile,alias:{'@':path.resolve('src')},loader:{'.less':'empty'},jsx:'automatic'});
+await build({entryPoints:['src/layout/components/settings.tsx'],bundle:true,platform:'node',format:'esm',packages:'external',banner:{js:"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"},outfile,alias:{'@':path.resolve('src'),'dayjs/locale/zh-cn':path.resolve('node_modules/dayjs/locale/zh-cn.js'),'dayjs/locale/en':path.resolve('node_modules/dayjs/locale/en.js')},loader:{'.less':'empty'},jsx:'automatic'});
 const React=await import('react');const {createRoot}=await import('react-dom/client');const {App}=await import('antd');const {default:Header}=await import(pathToFileURL(outfile).href);
 const {act}=React;const root=createRoot(document.getElementById('root'));const flush=()=>new Promise(resolve=>setTimeout(resolve,20));
 await act(async()=>{root.render(React.createElement(App,null,React.createElement(Header)));await flush();});
