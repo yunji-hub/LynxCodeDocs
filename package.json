@@ -19,6 +19,7 @@
     "check": "tsc -b",
     "test": "node scripts/test.mjs && node scripts/test-upstream-sync.mjs && node scripts/test-models.mjs && node scripts/test-model-tuning.mjs && node scripts/test-prompts.mjs && node scripts/test-settings.mjs && node scripts/audit-i18n.mjs && node scripts/test-pdf.mjs",
     "test:pdf:browser": "electron scripts/test-pdf-browser.cjs --disable-gpu",
+    "test:mermaid:browser": "electron scripts/test-mermaid-browser.cjs --disable-gpu",
     "electron:smoke": "electron . --smoke-test",
     "package:win": "node scripts/package-desktop.cjs win x64",
     "package:mac:arm64": "node scripts/build-mac-arm64.mjs",

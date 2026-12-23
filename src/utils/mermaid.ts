@@ -243,8 +243,24 @@ const normalizeSvgMarkup = (svg: string) => {
     }
     try {
         const parser = new DOMParser();
-        const doc = parser.parseFromString(svg, 'image/svg+xml');
+        let doc = parser.parseFromString(svg, 'image/svg+xml');
+        if (doc.querySelector('parsererror')) {
+            // Mermaid HTML labels may contain HTML void tags such as <br>.
+            // Parse those as HTML, then serialize them as well-formed XML.
+            // DOMParser reports XML errors in the returned document; it does
+            // not throw, so never serialize its parser-error page as an image.
+            const htmlDoc = parser.parseFromString(svg, 'text/html');
+            const htmlSvg = htmlDoc.body.firstElementChild;
+            if (htmlSvg?.localName !== 'svg') {
+                throw new Error('Invalid Mermaid SVG root');
+            }
+            doc = parser.parseFromString(new XMLSerializer().serializeToString(htmlSvg), 'image/svg+xml');
+        }
         const svgElement = doc.documentElement;
+        if (doc.querySelector('parsererror') || svgElement.localName !== 'svg'
+            || svgElement.namespaceURI !== 'http://www.w3.org/2000/svg') {
+            throw new Error('Invalid Mermaid SVG image');
+        }
         clampNegativeRectSizes(svgElement);
         const widthAttr = parseSvgSize(svgElement.getAttribute('width'));
         const heightAttr = parseSvgSize(svgElement.getAttribute('height'));
@@ -287,7 +303,7 @@ const normalizeSvgMarkup = (svg: string) => {
     }
     catch (error) {
         console.error('Mermaid SVG normalize error:', error);
-        return { svg, width: 1200, height: 800 };
+        throw error;
     }
 };
 const normalizeSvgDataUrl = (svgUrl: string) => {
@@ -416,6 +432,11 @@ export const renderMermaidBlocksInHtml = async (html: string, options: {
 } = {}) => {
     if (!html || typeof window === 'undefined') {
         return html;
+    }
+    // Saved editor HTML retains the diagram source, allowing older broken
+    // images to be repaired when the chapter is opened again.
+    if (html.includes('data-mermaid-source')) {
+        html = await normalizeMermaidImagesInHtml(html);
     }
     const parser = new DOMParser();
     const doc = parser.parseFromString(html, 'text/html');
