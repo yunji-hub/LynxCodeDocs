@@ -8,8 +8,32 @@ const cache = path.resolve(__dirname, '../node_modules/.cache/mermaid-browser');
 const timer = setTimeout(() => app.exit(1), 60000);
 app.whenReady().then(async () => {
     await fs.mkdir(cache, { recursive: true });
+    const editorSource = await fs.readFile(path.resolve(__dirname, '../src/components/RichTextEditor/index.tsx'), 'utf8');
+    const imageExtension = editorSource.match(/const CustomImage = Image.extend\([\s\S]*?\n\}\);/);
+    assert.ok(imageExtension, 'test must use the production image extension');
     await build({
-        entryPoints: [path.resolve(__dirname, '../src/utils/mermaid.ts')],
+        stdin: { resolveDir: path.resolve(__dirname, '..'), loader: 'ts', contents: `
+            export * from './src/utils/mermaid';
+            import { addDocumentImageRules } from './src/utils/documentImages';
+            import TurndownService from 'turndown';
+            import { gfm } from 'turndown-plugin-gfm';
+            import { Editor } from '@tiptap/core';
+            import { StarterKit } from '@tiptap/starter-kit';
+            import { Image } from '@tiptap/extension-image';
+            import { TextAlign } from '@tiptap/extension-text-align';
+            ${imageExtension[0]}
+            export const saveImage = (html, align) => {
+                const editor = new Editor({ extensions: [StarterKit, TextAlign.configure({types:['image']}), CustomImage.configure({allowBase64:true})], content: html });
+                if (align) {
+                    let imagePosition = null;
+                    editor.state.doc.descendants((node, position) => { if (node.type.name === 'image' && imagePosition === null) imagePosition = position; });
+                    if (imagePosition !== null) { editor.commands.setNodeSelection(imagePosition); editor.commands.updateAttributes('image', {textAlign:align}); }
+                }
+                const service = new TurndownService({codeBlockStyle:'fenced'});
+                service.use(gfm); addDocumentImageRules(service);
+                const saved = service.turndown(editor.getHTML()); editor.destroy(); return saved;
+            };
+        ` },
         bundle: true, format: 'iife', globalName: 'mermaidTest',
         outfile: path.join(cache, 'bundle.js'),
         plugins: [{ name: 'translation-stub', setup(builder) {
@@ -50,8 +74,25 @@ app.whenReady().then(async () => {
         const repaired = await mermaidTest.renderMermaidBlocksInHtml('<p>' + old.outerHTML + '</p>');
         const image = new DOMParser().parseFromString(repaired, 'text/html').querySelector('img');
         const invalid = await mermaidTest.renderMermaidBlocksInHtml('<pre><code class="language-mermaid">not a diagram</code></pre>');
+        const roundTrips = [];
+        for (const align of ['left', 'center', 'right']) {
+            let html = await mermaidTest.renderMarkdownToHtml('正文保留\\n\\n' + '\`\`\`mermaid\\n' + cases[1] + '\\n\`\`\`');
+            for (let pass = 0; pass < 3; pass++) {
+                const saved = mermaidTest.saveImage(html, align);
+                html = await mermaidTest.renderMarkdownToHtml(saved);
+                const reopened = new DOMParser().parseFromString(html, 'text/html');
+                const img = reopened.querySelector('img');
+                roundTrips.push({align, pass, source: mermaidTest.decodeMermaidSource(img?.getAttribute('data-mermaid-source')),
+                    alignment: img?.style.textAlign, loaded: img ? await load(img.src) : false,
+                    bodyPreserved: reopened.body.textContent.includes('正文保留')});
+            }
+        }
+        const legacyHtml = '<img data-mermaid="true" src="data:image/svg+xml;base64,broken" style="text-align:center">';
+        const legacyPreserved = mermaidTest.saveImage(legacyHtml, '').includes('data:image/svg+xml;base64,broken');
+        const ordinary = mermaidTest.saveImage('<img src="https://example.invalid/image.png" alt="A &amp; B" style="text-align: right">', '');
         return { diagrams, repaired: await load(image.src), sourcePreserved: !!image.getAttribute('data-mermaid-source'),
-            invalidPreserved: invalid.includes('<code') && !invalid.includes('<img') };
+            invalidPreserved: invalid.includes('<code') && !invalid.includes('<img'), roundTrips, legacyPreserved,
+            ordinaryPreserved: ordinary.includes('A &amp; B') && ordinary.includes('text-align: right') };
     })()`);
     for (const diagram of result.diagrams) {
         assert.equal(diagram.loaded, true, 'SVG must decode as an actual image');
@@ -62,7 +103,15 @@ app.whenReady().then(async () => {
     assert.equal(result.repaired, true, 'previously saved broken images must recover from their source');
     assert.equal(result.sourcePreserved, true);
     assert.equal(result.invalidPreserved, true);
+    for (const roundTrip of result.roundTrips) {
+        assert.match(roundTrip.source, /标题<br\/>第二行/, 'save must retain the full diagram source');
+        assert.equal(roundTrip.alignment, roundTrip.align);
+        assert.equal(roundTrip.loaded, true);
+        assert.equal(roundTrip.bodyPreserved, true);
+    }
+    assert.equal(result.legacyPreserved, true, 'source-less legacy images must not be deleted');
+    assert.equal(result.ordinaryPreserved, true, 'ordinary aligned images must preserve escaped attributes');
     win.destroy(); clearTimeout(timer);
-    console.log('Passed: 5 SVG/PNG diagrams, multiline labels, saved-image recovery and invalid-source fallback');
+    console.log('Passed: 5 SVG/PNG diagrams, saved-image recovery, 9 editor save/reopen cycles across all alignments, legacy and ordinary images');
     app.exit(0);
 }).catch(error => { console.error(error); clearTimeout(timer); app.exit(1); });

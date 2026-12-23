@@ -14,7 +14,8 @@ import RichTextEditor from '@/components/RichTextEditor';
 import { editDocument, exportDocument, generateAllDocument, generateDocumentContent, getDocumentDetail, getDocumentReference, saveReference, } from '@/api/document';
 import { saveChapter, getChapterTree, saveChapterContent, getChapterDetail } from '@/api/chapter';
 import { DOCUMENT_NAME_MAX_LENGTH, normalizeDocumentName } from '@/constants/document';
-import { addExportImageSourcesToMermaidHtml, decodeMermaidSource, normalizeMermaidImagesInHtml, renderMarkdownToHtml, renderMermaidBlocksInHtml, } from '@/utils/mermaid';
+import { addExportImageSourcesToMermaidHtml, renderMarkdownToHtml, renderMermaidBlocksInHtml, } from '@/utils/mermaid';
+import { addDocumentImageRules } from '@/utils/documentImages';
 const { Sider, Content } = Layout;
 const APP_HEADER_HEIGHT = 0;
 const APP_SIDER_WIDTH = 180;
@@ -207,30 +208,8 @@ const DocumentEdit: React.FC = () => {
                 return `\n\n<${tag}${attrStr}>${content}</${tag}>\n\n`;
             }
         });
-        td.addRule('mermaid-image', {
-            filter: (node) => {
-                return node.nodeName === 'IMG' && node.getAttribute('data-mermaid') === 'true';
-            },
-            replacement: (_content, node) => {
-                const mermaidSource = decodeMermaidSource((node as HTMLElement).getAttribute('data-mermaid-source'));
-                if (!mermaidSource) {
-                    return '';
-                }
-                return `\n\n\`\`\`mermaid\n${mermaidSource}\n\`\`\`\n\n`;
-            }
-        });
-        td.addRule('image-align', {
-            filter: (node) => {
-                return node.nodeName === 'IMG' && (node.getAttribute('style') || '').includes('text-align');
-            },
-            replacement: (content, node) => {
-                const style = (node as HTMLElement).getAttribute('style');
-                const src = (node as HTMLElement).getAttribute('src');
-                const alt = (node as HTMLElement).getAttribute('alt');
-                return `<img src="${src}" alt="${alt || ''}" style="${style}">`;
-            }
-        });
         td.use(gfm);
+        addDocumentImageRules(td);
         td.addRule('merged-table', {
             filter: node => node.nodeName === 'TABLE' && node.querySelector('[rowspan]:not([rowspan="1"]), [colspan]:not([colspan="1"])') !== null,
             replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
