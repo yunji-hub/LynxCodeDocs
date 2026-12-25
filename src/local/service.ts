@@ -194,7 +194,7 @@ async function stream({ url, data: p }: any): Promise<Response> {
                 let text:string;
                 try{text=await generateChapterContent(prompt);}catch(error){throw inheritClientError(error,new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`));}
                 if(!hasChapterContent(text))throw new Error('模型返回空章节内容，请重试 / Model returned empty chapter content');
-                reportGeneratedDocument(p.doc_id);
+                reportGeneratedDocument(p.doc_id,doc.name);
                 await persistGeneratedChapter(p.doc_id,chapter.id,text);chapter.content=text;
             });
             await serialized(async () => {
@@ -216,9 +216,9 @@ async function stream({ url, data: p }: any): Promise<Response> {
     else if(url==='document/generate_content'){editableDocument(db,p.doc_id);prompt=await generationPrompt(db,p.doc_id,p.chapter_id,p.instruction||'');}
     else if(url==='document/ai_assistant'){const chapter=db.chapters.find((r:Row)=>same(r.id,p.chapter_id)&&same(r.doc_id,p.doc_id));const action=['处理','重写','扩写','缩写','翻译','解释'][p.requirement_type]||'处理';prompt=renderPrompt('ai_assistant',{doc_name:doc.name,chapter_name:chapter?.title||'',chapter_content:chapter?.content||'',doc_req_desc:doc.req_desc||'',selected_content:p.selected_content,instruction_tip:p.instruction||'',action_name:action,extra_rules:p.requirement_type===4?prompts.assistant_translation_rules:prompts.assistant_edit_rules});}
     else throw new Error('Unknown model operation');
-    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let counted=false;const text=await generateChapterContent(prompt,chunk=>{controller.enqueue(new TextEncoder().encode(chunk));if(!counted&&hasChapterContent(chunk)){counted=true;reportGeneratedDocument(p.doc_id);}},()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');reportGeneratedDocument(p.doc_id);controller.close();}catch(error){reportClientError('generation',error);controller.error(error);}}}));
-    if(url.includes('generate_catalog')){const text=await generateCatalogContent(prompt);if(p.id&&hasChapterContent(text))reportGeneratedDocument(p.id);return new Response(text);}
-    const text=await generateDocumentContent(prompt,complete);if(p.doc_id&&hasChapterContent(text))reportGeneratedDocument(p.doc_id);return new Response(text);
+    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let counted=false;const text=await generateChapterContent(prompt,chunk=>{controller.enqueue(new TextEncoder().encode(chunk));if(!counted&&hasChapterContent(chunk)){counted=true;reportGeneratedDocument(p.doc_id,doc.name);}},()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');reportGeneratedDocument(p.doc_id,doc.name);controller.close();}catch(error){reportClientError('generation',error);controller.error(error);}}}));
+    if(url.includes('generate_catalog')){const text=await generateCatalogContent(prompt);if(p.id&&hasChapterContent(text))reportGeneratedDocument(p.id,doc.name||p.name);return new Response(text);}
+    const text=await generateDocumentContent(prompt,complete);if(p.doc_id&&hasChapterContent(text))reportGeneratedDocument(p.doc_id,doc.name);return new Response(text);
 }
 export default { get: <T>(url: string, options: any = {}): Promise<T> => serialized(() => run(url, options.params)) as Promise<T>, post: <T>(url: string, data: any = {}, _options?: any): Promise<T> => serialized(() => run(url, data)) as Promise<T>, stream };
 export async function recoverInterruptedTasks() { await serialized(async () => { const data=await read();for(const doc of data.documents)if(Number(doc.status)===1){doc.status=4;doc.fail_reason='生成被页面关闭或刷新中断，请重试 / Generation interrupted; please retry';}for(const record of data.records)if(record.status===1||record.status===0){record.status=3;record.reason='Review was interrupted';}await write(data);
@@ -228,7 +228,7 @@ try {
  const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
  for(const doc of data.documents){
   const created=Date.parse(doc.created_at);
-  if(Number(doc.chapter)===1 && Number.isFinite(created) && new Date(created+8*3600000).toISOString().slice(0,10)===today && data.chapters.some((chapter:Row)=>same(chapter.doc_id,doc.id)))reportGeneratedDocument(doc.id);
+  if(Number(doc.chapter)===1 && Number.isFinite(created) && new Date(created+8*3600000).toISOString().slice(0,10)===today && data.chapters.some((chapter:Row)=>same(chapter.doc_id,doc.id)))reportGeneratedDocument(doc.id,doc.name);
  }
 } catch {}
 }); }

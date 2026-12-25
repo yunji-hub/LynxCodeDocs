@@ -41,6 +41,16 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
  offline=false;now+=3600000;flush();await settle();await settle();await settle();
  saved=JSON.parse(fs.readFileSync(file));assert.equal(saved.errors.length,0);assert.equal(saved.days['2026-12-24'].dirty,false);
  assert(requests.some(r=>r.url.endsWith('/reports/errors')));
+ const generated=requests.find(r=>r.url.endsWith('/reports/generated'));assert(generated);
+ const record=JSON.parse(generated.options.body).items[0];assert.match(record.item_id,/^[a-f0-9]{64}$/);assert(!JSON.stringify(record).includes('document-1'));
+ assert(record.generated_at&&record.last_generated_at&&record.title);
+ const before=Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0);
+ ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name'});
+ saved=JSON.parse(fs.readFileSync(file));assert.equal(Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0),before+1);
+ ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name'});
+ saved=JSON.parse(fs.readFileSync(file));assert.equal(Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0),before+1);
+ assert(Object.values(saved.items).some(item=>item.title==='Updated generated name'&&item.dirty));
+
  const count=requests.length;ipcMain.emit('open-core:event',{sender,senderFrame:{}},{type:'generated',kind:'document-1'});assert.equal(requests.length,count);
  console.log('PASS: five-minute batching, offline isolation/retry, persistent counters, Beijing rollover, sanitized errors, trusted IPC');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

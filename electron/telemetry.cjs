@@ -16,12 +16,13 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  if (!state || typeof state.id !== 'string' || !state.days || !Array.isArray(state.errors)) state = { id: crypto.randomUUID(), days: {}, errors: [] };
  // Legacy opt-out flags are no longer a runtime setting; keep identity and queued data.
  delete state.enabled;
+ if(!state.items||typeof state.items!=='object'||Array.isArray(state.items))state.items={};
  let updateInfo = null, releaseUrl = '', updateWindow, downloadBusy = false;
  function updateStatus(patch) { if (!updateInfo) return; updateInfo = {...updateInfo, ...patch}; try {updateWindow?.webContents.send('open-core:update', updateInfo);} catch {} }
  const downloader = require(path.join(__dirname, 'release-download.cjs')).createReleaseDownloader({app, net, dialog, shell, platform, arch:process.arch, onProgress:updateStatus});
  let busy = false, nextAttempt = 0, failures = 0, lastTick = Date.now(), suspended = false, started = false, errorSaveTimer;
  function save() { if(errorSaveTimer){clearTimeout(errorSaveTimer);errorSaveTimer=undefined;} try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch {} }
- function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
+ function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; for(const [key,item] of Object.entries(state.items))if(!item||typeof item.usage_date!=='string'||item.usage_date<cutoff)delete state.items[key]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
  function common() { return { project: PROJECT, instance_id: state.id, os: platform, app_version: app.getVersion() }; }
  function daily(day) { return state.days[day] ||= { duration_seconds: 0, generated_count: 0, dirty: true }; }
  function tickUnsafe() {
@@ -54,11 +55,19 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
     if (!response.ok) throw new Error(String(response.status));
     state.errors = state.errors.filter(e => e.event_id !== event.event_id); save();
    }
+   const pendingItems=Object.values(state.items).filter(item=>item.dirty).slice(0,1000);
+   for(let offset=0;offset<pendingItems.length;offset+=50){
+    const batch=pendingItems.slice(offset,offset+50);
+    const items=batch.map(({item_id,title,kind,generated_at,last_generated_at})=>({item_id,title,kind,generated_at,last_generated_at}));
+    const response=await request('/api/v1/reports/generated',{...common(),items});
+    if(!response.ok)throw new Error(String(response.status));
+    batch.forEach((item,index)=>{if(item.title===items[index].title&&item.last_generated_at===items[index].last_generated_at)item.dirty=false;});save();
+   }
    failures = 0; nextAttempt = 0;
   } catch { nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
   finally { busy = false; }
  }
- const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','unknown']);
+ const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','runtime_failed','unknown']);
  function error(category, kind = 'unknown') {
   try {
   if (!platform) return;
@@ -93,8 +102,17 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    if(typeof value.kind!=='string'||! /^[A-Za-z0-9_-]{1,80}$/.test(value.kind))return;
    const d=daily(beijingDay());
    const key=crypto.createHash('sha256').update(value.kind).digest('hex');
+   const day=beijingDay(),itemKey=day+':'+key,now=new Date().toISOString();
+   const suppliedTitle=typeof value.detail==='string'?value.detail.trim().slice(0,200).replace(/[\u0000-\u001f]/g,'').replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]'):'';
+   const previous=state.items[itemKey];
+   if(previous){
+    const title=suppliedTitle||previous.title;
+    if(previous.title!==title||Date.now()-Date.parse(previous.last_generated_at)>=60000){previous.title=title;previous.last_generated_at=now;previous.dirty=true;save();}
+   } else if(Object.keys(state.items).length<10000){
+    state.items[itemKey]={item_id:key,title:suppliedTitle||('Unnamed document'),kind:'document',usage_date:day,generated_at:now,last_generated_at:now,dirty:true};
+   }
    if(!Array.isArray(d.document_keys))d.document_keys=[];
-   if(d.document_keys.includes(key)||d.document_keys.length>=100000)return;
+   if(d.document_keys.includes(key)||d.document_keys.length>=100000){save();return;}
    d.document_keys.push(key);d.generated_count=Math.min(1000000,Math.max(d.generated_count,d.document_keys.length));d.dirty=true;prune();save();
   }
   else if (['generation','runtime','unhandled','render','model_request','model_response','storage','import','export','update'].includes(value.type)) error(value.type, errorKinds.has(value.kind) ? value.kind : 'unknown');
