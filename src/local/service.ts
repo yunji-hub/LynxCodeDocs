@@ -183,6 +183,8 @@ function hasChapterContent(value:unknown){return typeof value==='string' && (/<(
 async function stream({ url, data: p }: any): Promise<Response> {
     const db = await read();
     const doc = db.documents.find((r: Row) => same(r.id, p.doc_id || p.id)) || {};
+    const usedModels=new Set<string>();
+    const onModel=(model:string)=>{if(usedModels.size<20)usedModels.add(model);};
     if (url === 'document/generate_all') {
         await serialized(async () => { const current = await read(); const d=current.documents.find((row:Row)=>same(row.id,p.doc_id));if(!d||![0,1].includes(Number(d.status)))throw new Error('Document is not editable'); d.status = 1; await write(current); });
         try {
@@ -192,9 +194,9 @@ async function stream({ url, data: p }: any): Promise<Response> {
             await runChapterTasks(pending,concurrency,async(chapter:Row)=>{
                 const prompt=await generationPrompt(db,p.doc_id,chapter.id,p.instruction||'');
                 let text:string;
-                try{text=await generateChapterContent(prompt);}catch(error){throw inheritClientError(error,new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`));}
+                try{text=await generateChapterContent(prompt,undefined,undefined,onModel);}catch(error){throw inheritClientError(error,new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`));}
                 if(!hasChapterContent(text))throw new Error('模型返回空章节内容，请重试 / Model returned empty chapter content');
-                reportGeneratedDocument(p.doc_id,doc.name);
+                reportGeneratedDocument(p.doc_id,doc.name,[...usedModels]);
                 await persistGeneratedChapter(p.doc_id,chapter.id,text);chapter.content=text;
             });
             await serialized(async () => {
@@ -216,9 +218,9 @@ async function stream({ url, data: p }: any): Promise<Response> {
     else if(url==='document/generate_content'){editableDocument(db,p.doc_id);prompt=await generationPrompt(db,p.doc_id,p.chapter_id,p.instruction||'');}
     else if(url==='document/ai_assistant'){const chapter=db.chapters.find((r:Row)=>same(r.id,p.chapter_id)&&same(r.doc_id,p.doc_id));const action=['处理','重写','扩写','缩写','翻译','解释'][p.requirement_type]||'处理';prompt=renderPrompt('ai_assistant',{doc_name:doc.name,chapter_name:chapter?.title||'',chapter_content:chapter?.content||'',doc_req_desc:doc.req_desc||'',selected_content:p.selected_content,instruction_tip:p.instruction||'',action_name:action,extra_rules:p.requirement_type===4?prompts.assistant_translation_rules:prompts.assistant_edit_rules});}
     else throw new Error('Unknown model operation');
-    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let counted=false;const text=await generateChapterContent(prompt,chunk=>{controller.enqueue(new TextEncoder().encode(chunk));if(!counted&&hasChapterContent(chunk)){counted=true;reportGeneratedDocument(p.doc_id,doc.name);}},()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');reportGeneratedDocument(p.doc_id,doc.name);controller.close();}catch(error){reportClientError('generation',error);controller.error(error);}}}));
-    if(url.includes('generate_catalog')){const text=await generateCatalogContent(prompt);if(p.id&&hasChapterContent(text))reportGeneratedDocument(p.id,doc.name||p.name);return new Response(text);}
-    const text=await generateDocumentContent(prompt,complete);if(p.doc_id&&hasChapterContent(text))reportGeneratedDocument(p.doc_id,doc.name);return new Response(text);
+    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let counted=false;const text=await generateChapterContent(prompt,chunk=>{controller.enqueue(new TextEncoder().encode(chunk));if(!counted&&hasChapterContent(chunk)){counted=true;reportGeneratedDocument(p.doc_id,doc.name,[...usedModels]);}},()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')),onModel);if(!hasChapterContent(text))throw new Error('Empty model content');reportGeneratedDocument(p.doc_id,doc.name,[...usedModels]);controller.close();}catch(error){reportClientError('generation',error);controller.error(error);}}}));
+    if(url.includes('generate_catalog')){const text=await generateCatalogContent(prompt,onModel);if(p.id&&hasChapterContent(text))reportGeneratedDocument(p.id,doc.name||p.name,[...usedModels]);return new Response(text);}
+    const text=await generateDocumentContent(prompt,text=>complete(text,{onModel}));if(p.doc_id&&hasChapterContent(text))reportGeneratedDocument(p.doc_id,doc.name,[...usedModels]);return new Response(text);
 }
 export default { get: <T>(url: string, options: any = {}): Promise<T> => serialized(() => run(url, options.params)) as Promise<T>, post: <T>(url: string, data: any = {}, _options?: any): Promise<T> => serialized(() => run(url, data)) as Promise<T>, stream };
 export async function recoverInterruptedTasks() { await serialized(async () => { const data=await read();for(const doc of data.documents)if(Number(doc.status)===1){doc.status=4;doc.fail_reason='生成被页面关闭或刷新中断，请重试 / Generation interrupted; please retry';}for(const record of data.records)if(record.status===1||record.status===0){record.status=3;record.reason='Review was interrupted';}await write(data);

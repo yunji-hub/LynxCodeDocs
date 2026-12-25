@@ -51,6 +51,17 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
  saved=JSON.parse(fs.readFileSync(file));assert.equal(Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0),before+1);
  assert(Object.values(saved.items).some(item=>item.title==='Updated generated name'&&item.dirty));
 
+ const item=Object.values(saved.items).find(item=>item.title==='Updated generated name'&&item.usage_date===Object.keys(saved.days).sort().at(-1));
+ const firstTime=item.generated_at;
+ ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name',models:['kimi-k2.6','sk-do-not-send','qwen3.5-plus','kimi-k2.6']});
+ saved=JSON.parse(fs.readFileSync(file));
+ let current=Object.values(saved.items).find(item=>item.title==='Updated generated name'&&item.usage_date===Object.keys(saved.days).sort().at(-1));
+ assert.deepEqual(current.models,['kimi-k2.6','qwen3.5-plus']);assert.equal(current.generated_at,firstTime);
+ ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name',models:['deepseek-chat']});
+ await flush();await settle();
+ const modelReport=requests.filter(r=>r.url.endsWith('/reports/generated')).at(-1);
+ assert.deepEqual(JSON.parse(modelReport.options.body).items.find(i=>i.title==='Updated generated name').models,['kimi-k2.6','qwen3.5-plus','deepseek-chat']);
+
  const count=requests.length;ipcMain.emit('open-core:event',{sender,senderFrame:{}},{type:'generated',kind:'document-1'});assert.equal(requests.length,count);
  console.log('PASS: five-minute batching, offline isolation/retry, persistent counters, Beijing rollover, sanitized errors, trusted IPC');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

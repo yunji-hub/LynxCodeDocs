@@ -43,7 +43,7 @@ export async function getProviderModels(provider:string):Promise<ModelInfo[]>{
  return models.length?uniqueModels(models):fallback;
  }catch(error){reportClientError('model_request',error);return fallback;}
 }
-export interface CompletionOptions {system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
+export interface CompletionOptions {onModel?:(model:string)=>void;system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
 export async function complete(prompt:string,options:CompletionOptions={}):Promise<string>{
  const config=readConfig(),policy=modelPolicy(config.provider||'',config.model);
  options={maxTokens:policy.kimiReasoning||policy.qwenReasoning?16384:8192,...options};
@@ -81,6 +81,7 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(provider==='Qwen'&&reportedLimits.has(capKey))body.max_tokens=Math.min(body.max_tokens||8192,reportedLimits.get(capKey)!);
  const signal=AbortSignal.timeout(180000);
  const send=()=>observeClientOperation('model_request',()=>fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal}));
+ try{options.onModel?.(config.model);}catch{}
  let response=await send();
  if(!response.ok){
   const detail=await response.text();const limit=provider==='Qwen'&&response.status===400?reportedOutputLimit(detail):undefined;

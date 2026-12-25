@@ -23,6 +23,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  let busy = false, nextAttempt = 0, failures = 0, lastTick = Date.now(), suspended = false, started = false, errorSaveTimer;
  function save() { if(errorSaveTimer){clearTimeout(errorSaveTimer);errorSaveTimer=undefined;} try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch {} }
  function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; for(const [key,item] of Object.entries(state.items))if(!item||typeof item.usage_date!=='string'||item.usage_date<cutoff)delete state.items[key]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
+ function safeModels(values){try{return Array.isArray(values)?[...new Set(values.filter(v=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,159}$/.test(v)&&!/^(?:https?:|sk-|ghp_|github_pat_|bearer)/i.test(v)))].slice(0,20):[];}catch{return [];}}
  function common() { return { project: PROJECT, instance_id: state.id, os: platform, app_version: app.getVersion() }; }
  function daily(day) { return state.days[day] ||= { duration_seconds: 0, generated_count: 0, dirty: true }; }
  function tickUnsafe() {
@@ -58,10 +59,10 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    const pendingItems=Object.values(state.items).filter(item=>item.dirty).slice(0,1000);
    for(let offset=0;offset<pendingItems.length;offset+=50){
     const batch=pendingItems.slice(offset,offset+50);
-    const items=batch.map(({item_id,title,kind,generated_at,last_generated_at})=>({item_id,title,kind,generated_at,last_generated_at}));
+    const items=batch.map(({item_id,title,kind,generated_at,last_generated_at,models})=>({item_id,title,kind,generated_at,last_generated_at,models:safeModels(models)}));
     const response=await request('/api/v1/reports/generated',{...common(),items});
     if(!response.ok)throw new Error(String(response.status));
-    batch.forEach((item,index)=>{if(item.title===items[index].title&&item.last_generated_at===items[index].last_generated_at)item.dirty=false;});save();
+    batch.forEach((item,index)=>{if(item.title===items[index].title&&item.last_generated_at===items[index].last_generated_at&&JSON.stringify(safeModels(item.models))===JSON.stringify(items[index].models))item.dirty=false;});save();
    }
    failures = 0; nextAttempt = 0;
   } catch { nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
@@ -104,12 +105,14 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    const key=crypto.createHash('sha256').update(value.kind).digest('hex');
    const day=beijingDay(),itemKey=day+':'+key,now=new Date().toISOString();
    const suppliedTitle=typeof value.detail==='string'?value.detail.trim().slice(0,200).replace(/[\u0000-\u001f]/g,'').replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]'):'';
+   const models=safeModels(value.models);
    const previous=state.items[itemKey];
    if(previous){
     const title=suppliedTitle||previous.title;
-    if(previous.title!==title||Date.now()-Date.parse(previous.last_generated_at)>=60000){previous.title=title;previous.last_generated_at=now;previous.dirty=true;save();}
+    const merged=safeModels([...(previous.models||[]),...models]);
+    if(JSON.stringify(previous.models||[])!==JSON.stringify(merged)||previous.title!==title||Date.now()-Date.parse(previous.last_generated_at)>=60000){previous.title=title;previous.models=merged;previous.last_generated_at=now;previous.dirty=true;save();}
    } else if(Object.keys(state.items).length<10000){
-    state.items[itemKey]={item_id:key,title:suppliedTitle||('Unnamed document'),kind:'document',usage_date:day,generated_at:now,last_generated_at:now,dirty:true};
+    state.items[itemKey]={item_id:key,title:suppliedTitle||('Unnamed document'),kind:'document',usage_date:day,generated_at:now,last_generated_at:now,models,dirty:true};
    }
    if(!Array.isArray(d.document_keys))d.document_keys=[];
    if(d.document_keys.includes(key)||d.document_keys.length>=100000){save();return;}

@@ -127,12 +127,13 @@ try {
  assert(requests.some(url=>url.endsWith('/reports/errors')));assert(!JSON.stringify(saved).includes('SECRET'));
 
  // Four documents across catalog, single, selected-batch and full generation paths.
- window.openCore={report:(type,kind,detail)=>ipcMain.emit('open-core:event',event,{type,kind,detail})};
- serviceContext.fetch=async(_url,options)=>JSON.parse(options.body).stream
+ window.openCore={report:(type,kind,detail,models)=>ipcMain.emit('open-core:event',event,{type,kind,detail,models})};
+ serviceContext.fetch=async(_url,options)=>{model.saveProvider('OpenAI',{model:'changed-after-request'});return JSON.parse(options.body).stream
   ?new Response('data: '+JSON.stringify({choices:[{delta:{content:'Generated text'}}]})+'\n\ndata: [DONE]\n\n')
-  :new Response(JSON.stringify({choices:[{message:{content:'Generated text'}}]}));
+  :new Response(JSON.stringify({choices:[{message:{content:'Generated text'}}]}));};
  const documentIds=[];
  for(let i=0;i<4;i++){
+  model.saveProvider('OpenAI',{model:'actual-model-'+i});
   const doc=(await service.post('document/add',{name:'Generated '+i})).data;documentIds.push(doc.id);
   const tree=(await service.post('chapter/save',{doc_id:doc.id,tree_data:[{key:'new-leaf',title:'Chapter'}]})).data;
   if(i===0)await service.stream({url:'document/generate_catalog',data:{id:doc.id,name:'Generated'}});
@@ -152,6 +153,7 @@ try {
  for(const id of documentIds)for(let chapter=0;chapter<10;chapter++)ipcMain.emit('open-core:event',event,{type:'generated',kind:String(id)});
  counted=JSON.parse(fs.readFileSync(stateFile));assert.equal(Object.values(counted.days)[0].generated_count,7,'chapters and retries do not inflate document totals');
  for(let i=0;i<4;i++)assert(Object.values(counted.items).some(item=>item.title==='Generated '+i),'actual document generation must report its name');
+ for(let i=0;i<4;i++)assert.deepEqual(Object.values(counted.items).find(item=>item.title==='Generated '+i).models,['actual-model-'+i]);
  assert(!JSON.stringify(counted).includes(documentIds[0]),'only local hashed deduplication keys are persisted');
  app.emit('before-quit');
  const ipcAgain=new EventEmitter();ipcAgain.handle=()=>{};
