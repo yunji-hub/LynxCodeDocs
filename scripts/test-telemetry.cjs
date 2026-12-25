@@ -17,7 +17,7 @@ const ipcMain=new EventEmitter(),app=new EventEmitter(), powerMonitor=new EventE
 app.getPath=()=>dir;app.getVersion=()=>'0.1.0';powerMonitor.getSystemIdleTime=()=>0;
 const parent=new EventEmitter();parent.webContents=new EventEmitter();
 let requests=[], offline=true;
-const telemetry=context.module.exports.createTelemetry({app,ipcMain,powerMonitor,net:{fetch:async(url,options)=>{requests.push({url,options});if(offline)throw new Error('offline');return {ok:true};}},dialog:{},shell:{},Menu:{setApplicationMenu(){},buildFromTemplate(x){return x;}},BrowserWindow:{getFocusedWindow:()=>parent}});
+const telemetry=context.module.exports.createTelemetry({app,ipcMain,powerMonitor,net:{fetch:async(url,options)=>{requests.push({url,options});if(offline)throw new Error('offline');return {ok:true};}},dialog:{},shell:{},Menu:{setApplicationMenu(){throw new Error('Telemetry must not change the application menu');},buildFromTemplate(){throw new Error('Telemetry must not create menus');}},BrowserWindow:{getFocusedWindow:()=>parent}});
 telemetry.start(parent);
 assert.equal(intervals.find(x=>x.ms===300000)?.ms,300000);
 const sender={mainFrame:{url:'app://genrev/index.html'}};

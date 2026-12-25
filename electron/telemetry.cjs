@@ -5,7 +5,7 @@ const os = require('node:os');
 const PROJECT = 'lynxcodedocs';
 const BASE = process.env.OPEN_CORE_API_URL || 'http://127.0.0.1:3080';
 function beijingDay(time = Date.now()) { return new Date(time + 8 * 3600000).toISOString().slice(0, 10); }
-function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Menu, BrowserWindow }) {
+function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow }) {
  const platform = process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : null;
  const file = path.join(app.getPath('userData'), 'open-core-telemetry.json');
  let config = {};
@@ -70,7 +70,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Menu,
   } catch {}
  });
  async function preference(parent) {
-  const result = await dialog.showMessageBox(parent, {type:'question', title:'\u533f\u540d\u4f7f\u7528\u7edf\u8ba1', message:'\u662f\u5426\u5141\u8bb8\u53d1\u9001\u533f\u540d\u4f7f\u7528\u7edf\u8ba1\u548c\u9519\u8bef\u8bca\u65ad\uff1f', detail:'\u53d1\u9001\u533f\u540d\u5b89\u88c5\u7f16\u53f7\u3001\u64cd\u4f5c\u7cfb\u7edf\u3001\u5e94\u7528\u7248\u672c\u3001\u6bcf\u5929\u524d\u53f0\u6d3b\u8dc3\u65f6\u957f\u3001\u6210\u529f\u751f\u6210\u6587\u6863\u6570\u53ca\u9519\u8bef\u7c7b\u522b\u3002\u4e0d\u4f1a\u53d1\u9001\u6587\u6863\u3001\u63d0\u793a\u8bcd\u3001\u6a21\u578b\u5bc6\u94a5\u6216\u539f\u59cb\u9519\u8bef\u6587\u672c\u3002\u670d\u52a1\u7aef\u4f1a\u8bb0\u5f55\u8fde\u63a5 IP\u3002\u53ef\u5728\u201c\u9690\u79c1\u8bbe\u7f6e\u201d\u83dc\u5355\u968f\u65f6\u5173\u95ed\uff1b\u5173\u95ed\u540e\u6e05\u9664\u672c\u5730\u5f85\u4e0a\u62a5\u6570\u636e\u3002\u542f\u52a8\u7248\u672c\u68c0\u67e5\u4f1a\u5355\u72ec\u8bbf\u95ee\u66f4\u65b0\u670d\u52a1\u3002', buttons:['\u5141\u8bb8','\u5173\u95ed\u7edf\u8ba1'], defaultId:1, cancelId:1});
+  const result = await dialog.showMessageBox(parent, {type:'question', title:'\u533f\u540d\u4f7f\u7528\u7edf\u8ba1', message:'\u662f\u5426\u5141\u8bb8\u53d1\u9001\u533f\u540d\u4f7f\u7528\u7edf\u8ba1\u548c\u9519\u8bef\u8bca\u65ad\uff1f', detail:'\u53d1\u9001\u533f\u540d\u5b89\u88c5\u7f16\u53f7\u3001\u64cd\u4f5c\u7cfb\u7edf\u3001\u5e94\u7528\u7248\u672c\u3001\u6bcf\u5929\u524d\u53f0\u6d3b\u8dc3\u65f6\u957f\u3001\u6210\u529f\u751f\u6210\u6587\u6863\u6570\u53ca\u9519\u8bef\u7c7b\u522b\u3002\u4e0d\u4f1a\u53d1\u9001\u6587\u6863\u3001\u63d0\u793a\u8bcd\u3001\u6a21\u578b\u5bc6\u94a5\u6216\u539f\u59cb\u9519\u8bef\u6587\u672c\u3002\u670d\u52a1\u7aef\u4f1a\u8bb0\u5f55\u8fde\u63a5 IP\u3002\u542f\u52a8\u7248\u672c\u68c0\u67e5\u4f1a\u5355\u72ec\u8bbf\u95ee\u66f4\u65b0\u670d\u52a1\u3002', buttons:['\u5141\u8bb8','\u5173\u95ed\u7edf\u8ba1'], defaultId:1, cancelId:1});
   state.enabled = result.response === 0;
   if (!state.enabled) {state.days = {}; state.errors = [];}
   lastTick = Date.now(); save();
@@ -91,7 +91,6 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Menu,
  function start(parent) {
   if (process.argv.includes('--smoke-test') || started) return;
   started = true;
-  Menu.setApplicationMenu(Menu.buildFromTemplate([...(process.platform === 'darwin' ? [{role:'appMenu'}] : []), {role:'editMenu'}, {role:'viewMenu'}, {label:'\u9690\u79c1\u8bbe\u7f6e', submenu:[{label:'\u533f\u540d\u4f7f\u7528\u7edf\u8ba1\u8bbe\u7f6e', click:()=>void preference(BrowserWindow.getFocusedWindow() || parent).catch(()=>{})}]}]));
   parent.webContents.once('did-finish-load', async () => {try {if (state.enabled === null) await preference(parent); void checkVersion(parent);} catch {}});
   setInterval(tick, 15000).unref(); setInterval(()=>void flush(), 300000).unref();
   powerMonitor.on('suspend', () => {tick(); suspended = true;}); powerMonitor.on('resume', () => {suspended = false; lastTick = Date.now();});
