@@ -14,6 +14,7 @@ const intervals=[];
 const context={module:{exports:{}}, require, __dirname:path.join(__dirname,'../electron'), process:{platform:'win32',env:{OPEN_CORE_REPORT_TOKEN:'test-token-not-real-123456789'},argv:[]},Date:Clock,URL,AbortController,setTimeout,clearTimeout,setInterval:(fn,ms)=>{intervals.push({fn,ms});return {unref(){}};},console};
 vm.runInNewContext(source,context);
 const ipcMain=new EventEmitter(),app=new EventEmitter(), powerMonitor=new EventEmitter();
+ipcMain.handle=()=>{};
 app.getPath=()=>dir;app.getVersion=()=>'0.1.0';powerMonitor.getSystemIdleTime=()=>0;
 const parent=new EventEmitter();parent.webContents=new EventEmitter();
 let requests=[], offline=true;

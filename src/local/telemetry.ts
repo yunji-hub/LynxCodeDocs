@@ -1,4 +1,10 @@
-declare global { interface Window { openCore?: {report: (type: string, kind?: string) => void} } }
+export interface ClientUpdate {version: string; currentVersion: string; notes: string; phase?: 'idle' | 'preparing' | 'downloading' | 'completed' | 'failed'; receivedBytes?: number; totalBytes?: number; fileName?: string; error?: string}
+declare global { interface Window { openCore?: {
+ report: (type: string, kind?: string) => void;
+ getUpdate: () => Promise<ClientUpdate | null>;
+ onUpdate: (callback: (value: ClientUpdate) => void) => () => void;
+ updateAction: (action: 'download' | 'later' | 'cancel' | 'show-file') => Promise<boolean>;
+} } }
 export function reportGeneratedDocument() { try {window.openCore?.report('generated');} catch {} }
 export function reportClientError(type: string, error: unknown) {
  const text = error instanceof Error ? error.message : '';

@@ -14,6 +14,9 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  let state;
  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
  if (!state || typeof state.id !== 'string' || !state.days || !Array.isArray(state.errors)) state = { id: crypto.randomUUID(), enabled: null, days: {}, errors: [] };
+ let updateInfo = null, releaseUrl = '', updateWindow, downloadBusy = false;
+ function updateStatus(patch) { if (!updateInfo) return; updateInfo = {...updateInfo, ...patch}; try {updateWindow?.webContents.send('open-core:update', updateInfo);} catch {} }
+ const downloader = require(path.join(__dirname, 'release-download.cjs')).createReleaseDownloader({app, net, dialog, shell, platform, arch:process.arch, onProgress:updateStatus});
  let busy = false, nextAttempt = 0, failures = 0, lastTick = Date.now(), suspended = false, started = false;
  function save() { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch {} }
  function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
@@ -62,6 +65,22 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   state.errors.push({event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), message}); prune(); save();
  }
  function trusted(event) { const url = event.senderFrame?.url || ''; return event.senderFrame === event.sender.mainFrame && (url.startsWith('app://genrev/') || url.startsWith('http://localhost:5189/')); }
+ ipcMain.handle('open-core:update:get', event => trusted(event) ? updateInfo : null);
+ ipcMain.handle('open-core:update:action', async (event, action) => {
+  if (!trusted(event) || !updateInfo) return false;
+  if (action === 'cancel' && downloadBusy) {downloader.cancel(); return true;}
+  if (downloadBusy) return false;
+  if (action === 'later') {updateInfo = null; return true;}
+  if (action === 'show-file' && updateInfo.phase === 'completed') {try {return downloader.showFile();} catch {return false;}}
+  if (action !== 'download') return false;
+  downloadBusy = true; updateStatus({phase:'preparing',receivedBytes:0,totalBytes:0,error:''});
+  try {
+   const result = await downloader.download({version:updateInfo.version,releasesUrl:releaseUrl}, updateWindow);
+   if (result === 'cancelled') updateStatus({phase:'idle',error:''});
+   return result === 'completed';
+  } catch (error) {updateStatus({phase:'failed',error:error.message});return false;}
+  finally {downloadBusy = false;}
+ });
  ipcMain.on('open-core:event', (event, value) => {
   try {
   if (!trusted(event) || !value || !state.enabled) return;
@@ -84,8 +103,9 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    if (data.update_available !== true || !data.latest) return;
    const url = new URL(data.latest.releases_url);
    if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password || url.search || url.hash || !/^\/yunji-hub\/LynxCodeDocs\/releases(?:\/tag\/[^/]+)?\/?$/.test(url.pathname)) return;
-   const choice = await dialog.showMessageBox(parent, {type:'info', title:'\u53d1\u73b0\u65b0\u7248\u672c', message:`LynxCodeDocs ${String(data.latest.version).slice(0,32)} \u5df2\u53d1\u5e03`, detail:String(data.latest.notes || '\u524d\u5f80 GitHub Releases \u4e0b\u8f7d\u6700\u65b0\u7248\u672c\u3002').slice(0,6000), buttons:['\u524d\u5f80\u4e0b\u8f7d','\u7a0d\u540e\u518d\u8bf4'], defaultId:0, cancelId:1});
-   if (choice.response === 0) await shell.openExternal(url.href);
+   releaseUrl = url.href; updateWindow = parent;
+   updateInfo = {phase:'idle', receivedBytes:0, totalBytes:0, version: String(data.latest.version).slice(0,32), currentVersion: app.getVersion(), notes: String(data.latest.notes || '').slice(0,6000)};
+   parent.webContents.send('open-core:update', updateInfo);
   } catch {}
  }
  function start(parent) {
@@ -96,7 +116,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   powerMonitor.on('suspend', () => {tick(); suspended = true;}); powerMonitor.on('resume', () => {suspended = false; lastTick = Date.now();});
   parent.on('blur',()=>{tick(); save();});
   parent.webContents.on('render-process-gone',()=>error('runtime','unknown'));
-  app.on('before-quit',()=>{tick(); save();});
+  app.on('before-quit',()=>{downloader.cancel(); tick(); save();});
  }
  return {start};
 }

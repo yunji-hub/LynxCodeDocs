@@ -9,6 +9,7 @@ import { ErrorBoundary } from '@/common/errorBoundary';
 import AntdAppBridge from '@/common/antdAppBridge';
 import { ErrorFallback } from '@/common/errorBoundary/ErrorFallback';
 import Router from '@/routes';
+import UpdateNotice from '@/components/UpdateNotice';
 import './app.css';
 import { useColorMode } from '@/local/appearance';
 import './dark.css';
@@ -47,6 +48,7 @@ function App() {
 
       <AntdApp>
         <AntdAppBridge />
+        <UpdateNotice />
         <ErrorBoundary fallbackRender={(fallbackProps: any) => <ErrorFallback {...fallbackProps}/>} onError={onError} onReset={onReset}>
           <Router />
         </ErrorBoundary>
