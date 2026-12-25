@@ -62,6 +62,18 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
  const modelReport=requests.filter(r=>r.url.endsWith('/reports/generated')).at(-1);
  assert.deepEqual(JSON.parse(modelReport.options.body).items.find(i=>i.title==='Updated generated name').models,['kimi-k2.6','qwen3.5-plus','deepseek-chat']);
 
+ saved=JSON.parse(fs.readFileSync(file));
+ const beforeRename=Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0);
+ const lastTime=Object.values(saved.items).find(item=>item.title==='Updated generated name'&&item.usage_date===Object.keys(saved.days).sort().at(-1)).last_generated_at;
+ ipcMain.emit('open-core:event',event,{type:'generated_update',kind:'document-1',detail:'Renamed actual project'});
+ ipcMain.emit('open-core:event',event,{type:'generated_update',kind:'never-generated',detail:'Do not create record'});
+ saved=JSON.parse(fs.readFileSync(file));
+ current=Object.values(saved.items).find(item=>item.title==='Renamed actual project'&&item.usage_date===Object.keys(saved.days).sort().at(-1));
+ assert(current);assert.equal(current.last_generated_at,lastTime);assert.equal(Object.values(saved.days).reduce((n,d)=>n+d.generated_count,0),beforeRename);
+ assert(!Object.values(saved.items).some(item=>item.title==='Do not create record'));
+ await flush();await settle();
+ assert(requests.filter(r=>r.url.endsWith('/reports/generated')).some(r=>JSON.parse(r.options.body).items.some(i=>i.title==='Renamed actual project')));
+
  const count=requests.length;ipcMain.emit('open-core:event',{sender,senderFrame:{}},{type:'generated',kind:'document-1'});assert.equal(requests.length,count);
  console.log('PASS: five-minute batching, offline isolation/retry, persistent counters, Beijing rollover, sanitized errors, trusted IPC');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));

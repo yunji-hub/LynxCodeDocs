@@ -98,6 +98,16 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  ipcMain.on('open-core:event', (event, value) => {
   try {
   if (!trusted(event) || !value) return;
+  if(value.type==='generated_update'){
+   if(typeof value.kind!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(value.kind)||typeof value.detail!=='string')return;
+   const key=crypto.createHash('sha256').update(value.kind).digest('hex');
+   const title=value.detail.trim().slice(0,200).replace(/[\u0000-\u001f]/g,'').replace(/Bearer\s+[A-Za-z0-9._~+\/-]+=*/gi,'Bearer [redacted]').replace(/(?:sk-|ghp_|github_pat_)[A-Za-z0-9_-]+/g,'[redacted]');
+   if(!title)return;
+   let changed=false;
+   for(const item of Object.values(state.items))if(item.item_id===key&&item.title!==title){item.title=title;item.dirty=true;changed=true;}
+   if(changed)save();
+   return;
+  }
   if (value.type === 'generated') {
    // The document identifier is only used for local per-day deduplication, never uploaded.
    if(typeof value.kind!=='string'||! /^[A-Za-z0-9_-]{1,80}$/.test(value.kind))return;

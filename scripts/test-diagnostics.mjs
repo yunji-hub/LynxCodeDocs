@@ -154,6 +154,12 @@ try {
  counted=JSON.parse(fs.readFileSync(stateFile));assert.equal(Object.values(counted.days)[0].generated_count,7,'chapters and retries do not inflate document totals');
  for(let i=0;i<4;i++)assert(Object.values(counted.items).some(item=>item.title==='Generated '+i),'actual document generation must report its name');
  for(let i=0;i<4;i++)assert.deepEqual(Object.values(counted.items).find(item=>item.title==='Generated '+i).models,['actual-model-'+i]);
+ const originalItem=Object.values(counted.items).find(item=>item.title==='Generated 0');
+ const originalGeneratedAt=originalItem.generated_at,originalLastAt=originalItem.last_generated_at;
+ await service.post('document/edit',{id:documentIds[0],name:'Renamed document 0'});await drain();
+ let renamed=Object.values(JSON.parse(fs.readFileSync(stateFile)).items).find(item=>item.title==='Renamed document 0');
+ assert(renamed);assert.equal(renamed.generated_at,originalGeneratedAt);assert.equal(renamed.last_generated_at,originalLastAt);assert.deepEqual(renamed.models,['actual-model-0']);
+ assert.equal(Object.values(JSON.parse(fs.readFileSync(stateFile)).days)[0].generated_count,7);
  assert(!JSON.stringify(counted).includes(documentIds[0]),'only local hashed deduplication keys are persisted');
  app.emit('before-quit');
  const ipcAgain=new EventEmitter();ipcAgain.handle=()=>{};

@@ -79,3 +79,5 @@ if (typeof window !== 'undefined') {
 
 // Accept model identifiers only, never provider configuration, endpoints or credentials.
 export function safeModelNames(values:unknown):string[]{try{return Array.isArray(values)?[...new Set(values.filter((v):v is string=>typeof v==='string'&&/^[A-Za-z0-9][A-Za-z0-9._:/+@-]{0,159}$/.test(v)&&!/^(?:https?:|sk-|ghp_|github_pat_|bearer)/i.test(v)))].slice(0,20):[];}catch{return [];}}
+
+export function reportGeneratedTitle(documentId:string|number,title?:string){try{const key=String(documentId);if(/^[A-Za-z0-9_-]{1,80}$/.test(key)&&typeof title==='string'&&title.trim())enqueue('generated_update',key,title.trim().slice(0,200));}catch{}}
