@@ -1,3 +1,4 @@
+import { reportClientError } from '@/local/telemetry';
 import React, { useState } from 'react';
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
@@ -16,6 +17,7 @@ function App() {
     const dark = useColorMode() === 'dark';
     const [hasError, setHasError] = useState(false);
     const onError = (error: any) => {
+        reportClientError('render', error);
         setHasError(true);
     };
     const onReset = () => {

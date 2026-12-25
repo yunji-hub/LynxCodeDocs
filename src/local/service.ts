@@ -1,7 +1,8 @@
+import { reportGeneratedDocument, reportClientError } from './telemetry';
 import { generateChapterContent, generateCatalogContent } from './documentGeneration';
 import { complete, readConfig } from './model';
 import { runChapterTasks } from './chapterTasks';
-// All business data stays in IndexedDB. No backend, account or gateway requests.
+// Business content stays in IndexedDB; optional anonymous diagnostics use the desktop bridge.
 import { beginGeneration } from './generationGuard';
 import { parseDocumentBytes } from './parse';
 import { reviewDocument } from './review';
@@ -199,8 +200,10 @@ async function stream({ url, data: p }: any): Promise<Response> {
                 if(!leaves.length||leaves.some((r:Row)=>!hasChapterContent(r.content)))throw new Error('仍有章节内容为空，请重新生成 / Some chapters are still empty');
                 return run('document/edit', { id: p.doc_id, status: 0, fail_reason: null });
             });
+            if (!p.chapter_ids?.length && pending.length > 0) reportGeneratedDocument();
         }
         catch (e) {
+            reportClientError('generation', e);
             await serialized(() => run('document/edit', { id: p.doc_id, status: 4, fail_reason: String(e) }));
             throw e;
         }

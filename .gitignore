@@ -4,6 +4,9 @@ node_modules
 .vscode-test/
 *.vsix
 
+# Local report credential (never commit)
+electron/report-config.local.json
+
 # Logs
 logs
 *.log
@@ -40,4 +43,4 @@ report.html
 .env.*
 !.env.example
 
-.release/
+/.release/
