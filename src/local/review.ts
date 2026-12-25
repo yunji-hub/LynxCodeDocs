@@ -1,4 +1,5 @@
-﻿import { complete, type CompletionOptions } from './model';
+import { reportClientError } from './telemetry';
+import { complete, type CompletionOptions } from './model';
 import { renderPrompt } from './prompts';
 export interface ReviewFinding {chapter_title:string;role_info:string;doc_content:string;correcting_advice:string}
 type Row=Record<string,any>;
@@ -20,7 +21,7 @@ export function isStructuralWhitespaceFinding(rule:string,fragment:string){
 }
 function matchRule(value:unknown,rules:string[]){const normalized=compact(value);if(!normalized)return '';const exact=rules.find(rule=>compact(rule)===normalized);if(exact)return exact;const candidates=rules.filter(rule=>compact(rule).includes(normalized)||normalized.includes(compact(rule))||rule.split('\n').some(line=>compact(line)&&normalized.includes(compact(line))));return candidates.length===1?candidates[0]:'';}
 function parseArray(text:string):Row[]{const raw=text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');const value=JSON.parse(raw);if(!Array.isArray(value)||value.some(item=>!item||typeof item!=='object'||Array.isArray(item)))throw new Error('Expected a JSON object array');return value;}
-async function requestArray(prompt:string,call:Completion,system?:string){let last:unknown;for(const maxTokens of MAX_TOKENS){try{return parseArray(await call(prompt,{maxTokens,temperature:0,system}));}catch(error){if(error instanceof Error&&['ModelInputBudgetError','ModelProviderOutputLimitError'].includes(error.name))throw error;last=error;}}throw last;}
+async function requestArray(prompt:string,call:Completion,system?:string){let last:unknown;for(const maxTokens of MAX_TOKENS){try{return parseArray(await call(prompt,{maxTokens,temperature:0,system}));}catch(error){reportClientError('model_response',error);if(error instanceof Error&&['ModelInputBudgetError','ModelProviderOutputLimitError'].includes(error.name))throw error;last=error;}}throw last;}
 export async function reviewDocument(chapters:Row[],rules:Row[],call:Completion=complete):Promise<ReviewFinding[]>{
  const contents=rules.map(rule=>normalize(rule.content||rule.rule_content)).filter(Boolean);
  const rulesText=rules.map((rule,i)=>`【规则${i+1}】\n规则名称：${rule.name||rule.rule_name}\n规则内容：\n${rule.content||rule.rule_content||''}`).join('\n\n');

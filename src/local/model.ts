@@ -1,3 +1,4 @@
+import { reportClientError, observeClientOperation } from './telemetry';
 import { beginGeneration } from './generationGuard';
 import { modelPolicy } from './modelPolicy';
 import { legacyOutputBudget, reportedOutputLimit } from './qwenLegacy';
@@ -40,14 +41,19 @@ export async function getProviderModels(provider:string):Promise<ModelInfo[]>{
  models=rows.map((r:any)=>({name:r.id||r.name,label:r.display_name||r.name||r.id,provider}));
  }else models=await fetchProviderModels(provider,config.apiKey,['Kimi','Qwen'].includes(provider)?config.baseUrl:undefined);
  return models.length?uniqueModels(models):fallback;
- }catch{return fallback;}
+ }catch(error){reportClientError('model_request',error);return fallback;}
 }
 export interface CompletionOptions {system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
 export async function complete(prompt:string,options:CompletionOptions={}):Promise<string>{
  const config=readConfig(),policy=modelPolicy(config.provider||'',config.model);
  options={maxTokens:policy.kimiReasoning||policy.qwenReasoning?16384:8192,...options};
  const finish=beginGeneration();
- try{return await requestCompletion(prompt,options);}finally{finish();}
+ try{return await requestCompletion(prompt,options);}catch(error){
+  try {const text=error instanceof Error?error.message:'';
+   reportClientError(/^Model HTTP/.test(text)?'model_request':'model_response',error);
+  } catch {}
+  throw error;
+ }finally{finish();}
 }
 async function requestCompletion(prompt:string,options:CompletionOptions):Promise<string>{
  const config=readConfig();if(!config.model||!config.baseUrl)throw new Error('请先配置模型 / Configure your model first');
@@ -74,7 +80,7 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  const capKey=endpoint+'\0'+config.model;
  if(provider==='Qwen'&&reportedLimits.has(capKey))body.max_tokens=Math.min(body.max_tokens||8192,reportedLimits.get(capKey)!);
  const signal=AbortSignal.timeout(180000);
- const send=()=>fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal});
+ const send=()=>observeClientOperation('model_request',()=>fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal}));
  let response=await send();
  if(!response.ok){
   const detail=await response.text();const limit=provider==='Qwen'&&response.status===400?reportedOutputLimit(detail):undefined;
@@ -84,10 +90,11 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(!response.ok)throw new Error(`Model HTTP ${response.status}: ${(await response.text()).slice(0,300)}`);
  const outputLimitError=()=>{const capped=provider==='Qwen'&&((reportedLimits.has(capKey)&&body.max_tokens>=reportedLimits.get(capKey)!)||(!!policy.legacy&&body.max_tokens>=policy.legacy.retry));const error=new Error(capped?'Model output exceeded token limit at provider maximum; narrow the chapter scope while retaining the selected model.':'Model output exceeded token limit');error.name=capped?'ModelProviderOutputLimitError':'ModelOutputLimitError';return error;};
  if(body.stream){
+ if(!response.body)reportClientError('model_response',new Error('Missing response body'),'invalid_format');
  const reader=response.body!.getReader();const decoder=new TextDecoder();let buffer='',result='';
- const consume=(line:string)=>{line=line.trim();if(line.startsWith('data:'))line=line.slice(5).trim();else if(provider!=='Ollama')return;if(!line||line==='[DONE]')return;const d=JSON.parse(line);if(d.error)throw new Error(JSON.stringify(d.error));if(d.choices?.[0]?.finish_reason==='length'||d.stop_reason==='max_tokens'||d.delta?.stop_reason==='max_tokens'||d.candidates?.[0]?.finishReason==='MAX_TOKENS')throw outputLimitError();const chunk=d.choices?.[0]?.delta?.content||d.delta?.text||d.delta?.message?.content?.text||d.message?.content||d.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text||'').join('')||'';if(chunk){result+=chunk;options.onChunk?.(chunk);}};
- try{while(true){const {done,value}=await reader.read();buffer+=decoder.decode(value,{stream:!done});const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);if(done){if(buffer)consume(buffer);break;}}}finally{reader.releaseLock();}return sanitizeDocumentContent(result);
+ const consume=(line:string)=>{line=line.trim();if(line.startsWith('data:'))line=line.slice(5).trim();else if(provider!=='Ollama')return;if(!line||line==='[DONE]')return;const d=JSON.parse(line);if(d.error){const error=new Error(JSON.stringify(d.error));reportClientError('model_response',error,'invalid_format');throw error;}if(d.choices?.[0]?.delta?.refusal||d.candidates?.[0]?.finishReason==='SAFETY')reportClientError('model_response',new Error('Refused'),'refused');if(d.choices?.[0]?.finish_reason==='length'||d.stop_reason==='max_tokens'||d.delta?.stop_reason==='max_tokens'||d.candidates?.[0]?.finishReason==='MAX_TOKENS')throw outputLimitError();const chunk=d.choices?.[0]?.delta?.content||d.delta?.text||d.delta?.message?.content?.text||d.message?.content||d.candidates?.[0]?.content?.parts?.filter((p:any)=>!p.thought).map((p:any)=>p.text||'').join('')||'';if(chunk){result+=chunk;options.onChunk?.(chunk);}};
+ try{while(true){const {done,value}=await observeClientOperation('model_response',()=>reader.read());buffer+=decoder.decode(value,{stream:!done});const lines=buffer.split('\n');buffer=lines.pop()||'';for(const line of lines)consume(line);if(done){if(buffer)consume(buffer);break;}}}finally{reader.releaseLock();}if(!sanitizeDocumentContent(result).trim())reportClientError('model_response',new Error('Empty model response'),'empty');return sanitizeDocumentContent(result);
  }
- const data=await response.json();if(data.choices?.[0]?.finish_reason==='length'||data.candidates?.[0]?.finishReason==='MAX_TOKENS'||data.stop_reason==='max_tokens'){throw outputLimitError();}const content=provider==='Anthropic'?data.content?.filter((p:any)=>p.type==='text').map((p:any)=>p.text).join(''):provider==='Google'?data.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||'').join(''):provider==='Cohere'?data.message?.content?.map((p:any)=>p.text||'').join(''):provider==='Ollama'?data.message?.content:data.choices?.[0]?.message?.content;
- if(typeof content!=='string')throw new Error('Invalid model response');return sanitizeDocumentContent(content);
+ const data=await response.json();if(data?.error)reportClientError('model_response',new Error('Provider error payload'),'invalid_format');if(data?.choices?.[0]?.message?.refusal||data?.promptFeedback?.blockReason||data?.candidates?.[0]?.finishReason==='SAFETY')reportClientError('model_response',new Error('Refused'),'refused');if(data.choices?.[0]?.finish_reason==='length'||data.candidates?.[0]?.finishReason==='MAX_TOKENS'||data.stop_reason==='max_tokens'){throw outputLimitError();}const content=provider==='Anthropic'?data.content?.filter((p:any)=>p.type==='text').map((p:any)=>p.text).join(''):provider==='Google'?data.candidates?.[0]?.content?.parts?.map((p:any)=>p.text||'').join(''):provider==='Cohere'?data.message?.content?.map((p:any)=>p.text||'').join(''):provider==='Ollama'?data.message?.content:data.choices?.[0]?.message?.content;
+ if(typeof content!=='string')throw new Error('Invalid model response');if(!sanitizeDocumentContent(content).trim())reportClientError('model_response',new Error('Empty model response'),'empty');return sanitizeDocumentContent(content);
 }

@@ -7,6 +7,7 @@ const os=require('node:os');
 const crypto=require('node:crypto');
 const root=path.resolve(__dirname,'..');
 async function scenario(options={}){
+ let cleanup=()=>{};
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'docs-update-'));
  try {
  const file=path.join(dir,'installer.exe'), payload=Buffer.from('test installer bytes, not executable');
@@ -35,6 +36,7 @@ async function scenario(options={}){
   if(options.interrupt)return new Response(new ReadableStream({start(controller){controller.enqueue(payload.subarray(0,2));}}));
   return new Response(options.short?payload.subarray(0,2):payload);
  }},dialog:{showMessageBox:async()=>{throw Error('Updates must not use native message boxes');},showSaveDialog:async(_parent,settings)=>{dialogs.push(settings);return {canceled:!!options.cancelSave,filePath:file};}},shell:{showItemInFolder:f=>folders.push(f)},BrowserWindow:{getFocusedWindow:()=>parent}});
+ cleanup=()=>app.emit('before-quit');
  const sender={mainFrame:{url:'app://genrev/index.html'}},event={sender,senderFrame:sender.mainFrame};
  const get=()=>handlers.get('open-core:update:get')(event);
  const act=(action,e=event)=>handlers.get('open-core:update:action')(e,action);
@@ -64,7 +66,7 @@ async function scenario(options={}){
  }
  assert(!fs.readdirSync(dir).some(f=>f.endsWith('.part')),'partial downloads must be removed');
  assert.equal(await act('later'),true);assert.equal(get(),null);
- } finally {fs.rmSync(dir,{recursive:true,force:true});}
+ } finally {cleanup();fs.rmSync(dir,{recursive:true,force:true});}
 }
 (async()=>{
  await scenario();await scenario({bareTag:true});

@@ -1,3 +1,4 @@
+import { observeClientOperation } from './telemetry';
 import service from './service';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
@@ -63,7 +64,8 @@ export async function buildDocumentExport(name:string,chapters:any[],htmlMap:Rec
  });
  return {get document(){return standaloneDocument();},body,numbering,html:article.outerHTML};
 }
-export async function exportLocalDocument(id:string,format:'word'|'pdf',htmlMap?:Record<string,string>){
+export function exportLocalDocument(id:string,format:'word'|'pdf',htmlMap?:Record<string,string>){return observeClientOperation('export',()=>exportLocalDocumentUnsafe(id,format,htmlMap));}
+async function exportLocalDocumentUnsafe(id:string,format:'word'|'pdf',htmlMap?:Record<string,string>){
  const [doc,chapters]:any[]=await Promise.all([service.get('document/detail',{params:{id}}),service.get('chapter/tree',{params:{doc_id:id}})]);
  const result=await buildDocumentExport(doc.data.name,chapters.data,htmlMap,format==='word');
  if(format==='pdf'){

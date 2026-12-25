@@ -25,7 +25,7 @@
     "package:mac:arm64": "node scripts/build-mac-arm64.mjs",
     "package:mac:x64": "node scripts/build-mac-x64.mjs",
     "test:packaged:win": "node scripts/smoke-packaged.cjs win x64",
-    "test:telemetry": "node scripts/test-telemetry.cjs && node scripts/test-update.cjs"
+    "test:telemetry": "node scripts/test-telemetry.cjs && node scripts/test-update.cjs && node scripts/test-diagnostics.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^5.4.0",

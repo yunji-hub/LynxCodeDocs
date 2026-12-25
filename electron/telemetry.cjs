@@ -13,18 +13,20 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
  const token = process.env.OPEN_CORE_REPORT_TOKEN || config.reportToken || '';
  let state;
  try { state = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
- if (!state || typeof state.id !== 'string' || !state.days || !Array.isArray(state.errors)) state = { id: crypto.randomUUID(), enabled: null, days: {}, errors: [] };
+ if (!state || typeof state.id !== 'string' || !state.days || !Array.isArray(state.errors)) state = { id: crypto.randomUUID(), days: {}, errors: [] };
+ // Legacy opt-out flags are no longer a runtime setting; keep identity and queued data.
+ delete state.enabled;
  let updateInfo = null, releaseUrl = '', updateWindow, downloadBusy = false;
  function updateStatus(patch) { if (!updateInfo) return; updateInfo = {...updateInfo, ...patch}; try {updateWindow?.webContents.send('open-core:update', updateInfo);} catch {} }
  const downloader = require(path.join(__dirname, 'release-download.cjs')).createReleaseDownloader({app, net, dialog, shell, platform, arch:process.arch, onProgress:updateStatus});
- let busy = false, nextAttempt = 0, failures = 0, lastTick = Date.now(), suspended = false, started = false;
- function save() { try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch {} }
+ let busy = false, nextAttempt = 0, failures = 0, lastTick = Date.now(), suspended = false, started = false, errorSaveTimer;
+ function save() { if(errorSaveTimer){clearTimeout(errorSaveTimer);errorSaveTimer=undefined;} try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(state), { mode: 0o600 }); fs.renameSync(file + '.tmp', file); } catch {} }
  function prune() { const cutoff = beijingDay(Date.now() - 89 * 86400000); for (const day of Object.keys(state.days)) if (day < cutoff) delete state.days[day]; state.errors = state.errors.filter(e => e.occurred_at.slice(0,10) >= cutoff).slice(-100); }
  function common() { return { project: PROJECT, instance_id: state.id, os: platform, app_version: app.getVersion() }; }
  function daily(day) { return state.days[day] ||= { duration_seconds: 0, generated_count: 0, dirty: true }; }
  function tickUnsafe() {
   const now = Date.now(), start = lastTick; lastTick = now;
-  if (!state.enabled || !platform || suspended || now - start > 30000 || !BrowserWindow.getFocusedWindow() || powerMonitor.getSystemIdleTime() > 60) return;
+  if (!platform || suspended || now - start > 30000 || !BrowserWindow.getFocusedWindow() || powerMonitor.getSystemIdleTime() > 60) return;
   let from = start;
   while (from < now) { const day = beijingDay(from); const midnight = Date.parse(day + 'T00:00:00+08:00') + 86400000; const end = Math.min(now, midnight); const d = daily(day); d.duration_seconds = Math.min(86400, d.duration_seconds + (end-from)/1000); d.dirty = true; from = end; }
   prune(); save();
@@ -35,7 +37,7 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   try { return await net.fetch(BASE.replace(/\/$/, '') + route, { method: body ? 'POST' : 'GET', headers: body ? { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } : {}, ...(body ? {body: JSON.stringify(body)} : {}), signal: controller.signal, credentials: 'omit' }); } finally { clearTimeout(timer); }
  }
  async function flush() {
-  if (busy || !state.enabled || !platform || !token || Date.now() < nextAttempt) return;
+  if (busy || !platform || !token || Date.now() < nextAttempt) return;
   busy = true;
   try {
    prune();
@@ -43,13 +45,11 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
     if (!d.dirty) continue;
     const duration_seconds = Math.floor(d.duration_seconds), generated_count = d.generated_count;
     const response = await request('/api/v1/reports/daily', {...common(), os_version: os.release(), usage_date, duration_seconds, generated_count});
-    if (!state.enabled) break;
     if (!response.ok) throw new Error(String(response.status));
     if (Math.floor(d.duration_seconds) === duration_seconds && d.generated_count === generated_count) d.dirty = false;
     save();
    }
    for (const event of [...state.errors]) {
-    if (!state.enabled) break;
     const response = await request('/api/v1/reports/errors', {...common(), ...event});
     if (!response.ok) throw new Error(String(response.status));
     state.errors = state.errors.filter(e => e.event_id !== event.event_id); save();
@@ -58,11 +58,15 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
   } catch { nextAttempt = Date.now() + Math.min(3600000, 60000 * 2 ** Math.min(failures++, 6)) + Math.random()*10000; }
   finally { busy = false; }
  }
+ const errorKinds = new Set(['timeout','network','auth','permission','quota','rate_limit','unavailable','http','empty','invalid_format','parse','interrupted','refused','output_limit','input_limit','read_failed','write_failed','disk_full','unsupported','too_large','crash','release_unavailable','asset_missing','size_mismatch','digest_mismatch','save_failed','unknown']);
  function error(category, kind = 'unknown') {
-  if (!state.enabled || !platform) return;
+  try {
+  if (!platform) return;
   const message = `${category}: ${kind}`;
   if (state.errors.some(e => e.message === message && Date.now() - Date.parse(e.occurred_at) < 60000)) return;
-  state.errors.push({event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), message}); prune(); save();
+  state.errors.push({event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), message}); prune();
+  if(!errorSaveTimer){errorSaveTimer=setTimeout(()=>{errorSaveTimer=undefined;save();},1000);errorSaveTimer?.unref?.();}
+  } catch {}
  }
  function trusted(event) { const url = event.senderFrame?.url || ''; return event.senderFrame === event.sender.mainFrame && (url.startsWith('app://genrev/') || url.startsWith('http://localhost:5189/')); }
  ipcMain.handle('open-core:update:get', event => trusted(event) ? updateInfo : null);
@@ -78,27 +82,29 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    const result = await downloader.download({version:updateInfo.version,releasesUrl:releaseUrl}, updateWindow);
    if (result === 'cancelled') updateStatus({phase:'idle',error:''});
    return result === 'completed';
-  } catch (error) {updateStatus({phase:'failed',error:error.message});return false;}
+  } catch (failure) {if(failure?.message!=='download_stopped')error('update',errorKinds.has(failure?.message)?failure.message:'unknown');updateStatus({phase:'failed',error:failure?.message||'unknown'});return false;}
   finally {downloadBusy = false;}
  });
  ipcMain.on('open-core:event', (event, value) => {
   try {
-  if (!trusted(event) || !value || !state.enabled) return;
-  if (value.type === 'generated') { const d = daily(beijingDay()); d.generated_count = Math.min(1000000, d.generated_count + 1); d.dirty = true; save(); }
-  else if (['generation', 'runtime', 'unhandled', 'render'].includes(value.type)) error(value.type, ['timeout','network','auth','unknown'].includes(value.kind) ? value.kind : 'unknown');
+  if (!trusted(event) || !value) return;
+  if (value.type === 'generated') {
+   // The document identifier is only used for local per-day deduplication, never uploaded.
+   if(typeof value.kind!=='string'||! /^[A-Za-z0-9_-]{1,80}$/.test(value.kind))return;
+   const d=daily(beijingDay());
+   const key=crypto.createHash('sha256').update(value.kind).digest('hex');
+   if(!Array.isArray(d.document_keys))d.document_keys=[];
+   if(d.document_keys.includes(key)||d.document_keys.length>=100000)return;
+   d.document_keys.push(key);d.generated_count=Math.min(1000000,Math.max(d.generated_count,d.document_keys.length));d.dirty=true;prune();save();
+  }
+  else if (['generation','runtime','unhandled','render','model_request','model_response','storage','import','export','update'].includes(value.type)) error(value.type, errorKinds.has(value.kind) ? value.kind : 'unknown');
   } catch {}
  });
- async function preference(parent) {
-  const result = await dialog.showMessageBox(parent, {type:'question', title:'\u533f\u540d\u4f7f\u7528\u7edf\u8ba1', message:'\u662f\u5426\u5141\u8bb8\u53d1\u9001\u533f\u540d\u4f7f\u7528\u7edf\u8ba1\u548c\u9519\u8bef\u8bca\u65ad\uff1f', detail:'\u53d1\u9001\u533f\u540d\u5b89\u88c5\u7f16\u53f7\u3001\u64cd\u4f5c\u7cfb\u7edf\u3001\u5e94\u7528\u7248\u672c\u3001\u6bcf\u5929\u524d\u53f0\u6d3b\u8dc3\u65f6\u957f\u3001\u6210\u529f\u751f\u6210\u6587\u6863\u6570\u53ca\u9519\u8bef\u7c7b\u522b\u3002\u4e0d\u4f1a\u53d1\u9001\u6587\u6863\u3001\u63d0\u793a\u8bcd\u3001\u6a21\u578b\u5bc6\u94a5\u6216\u539f\u59cb\u9519\u8bef\u6587\u672c\u3002\u670d\u52a1\u7aef\u4f1a\u8bb0\u5f55\u8fde\u63a5 IP\u3002\u542f\u52a8\u7248\u672c\u68c0\u67e5\u4f1a\u5355\u72ec\u8bbf\u95ee\u66f4\u65b0\u670d\u52a1\u3002', buttons:['\u5141\u8bb8','\u5173\u95ed\u7edf\u8ba1'], defaultId:1, cancelId:1});
-  state.enabled = result.response === 0;
-  if (!state.enabled) {state.days = {}; state.errors = [];}
-  lastTick = Date.now(); save();
- }
  async function checkVersion(parent) {
   if (!platform) return;
   try {
    const response = await request(`/api/v1/versions/check?project=${PROJECT}&current_version=${encodeURIComponent(app.getVersion())}&os=${platform}`);
-   if (!response.ok) return;
+   if (!response.ok) {error('update',response.status===429?'rate_limit':response.status>=500?'unavailable':'http');return;}
    const data = await response.json();
    if (data.update_available !== true || !data.latest) return;
    const url = new URL(data.latest.releases_url);
@@ -106,16 +112,19 @@ function createTelemetry({ app, net, powerMonitor, dialog, shell, ipcMain, Brows
    releaseUrl = url.href; updateWindow = parent;
    updateInfo = {phase:'idle', receivedBytes:0, totalBytes:0, version: String(data.latest.version).slice(0,32), currentVersion: app.getVersion(), notes: String(data.latest.notes || '').slice(0,6000)};
    parent.webContents.send('open-core:update', updateInfo);
-  } catch {}
+  } catch {error('update','network');}
  }
  function start(parent) {
   if (process.argv.includes('--smoke-test') || started) return;
   started = true;
-  parent.webContents.once('did-finish-load', async () => {try {if (state.enabled === null) await preference(parent); void checkVersion(parent);} catch {}});
+  daily(beijingDay()).dirty=true;prune();save();
+  parent.webContents.once('did-finish-load', () => {void checkVersion(parent);});
   setInterval(tick, 15000).unref(); setInterval(()=>void flush(), 300000).unref();
   powerMonitor.on('suspend', () => {tick(); suspended = true;}); powerMonitor.on('resume', () => {suspended = false; lastTick = Date.now();});
   parent.on('blur',()=>{tick(); save();});
-  parent.webContents.on('render-process-gone',()=>error('runtime','unknown'));
+  parent.webContents.on('render-process-gone',(_event,details)=>{if(details?.reason!=='clean-exit')error('runtime','crash');});
+  // Observe fatal main-process errors without suppressing Electron's normal crash handling.
+  if(typeof process.on==='function')process.on('uncaughtExceptionMonitor',()=>{error('runtime','crash');save();});
   app.on('before-quit',()=>{downloader.cancel(); tick(); save();});
  }
  return {start};

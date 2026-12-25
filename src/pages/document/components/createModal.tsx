@@ -1,3 +1,4 @@
+import { reportGeneratedDocument } from '@/local/telemetry';
 import { t, useLanguage } from '@/local/i18n';
 import React, { useState, useEffect, useRef } from 'react';
 import { App, Modal, Form, Input, Select, Radio, Upload, Button, Divider, Steps, Tree, Space, Spin, Table, Tag } from 'antd';
@@ -909,6 +910,7 @@ const CreateModal: React.FC<CreateModalProps> = ({ open, onCancel, initialValues
         if (!saveChapterRes) {
             return null;
         }
+        reportGeneratedDocument(nextDocumentId);
         try {
             await updateDocumentCatalogStatus(nextDocumentId, payload.name);
         }

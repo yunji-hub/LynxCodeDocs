@@ -1,4 +1,5 @@
-﻿import * as CFB from 'cfb';
+import { observeClientOperation } from './telemetry';
+import * as CFB from 'cfb';
 // MS-DOC (Word 97–2003): decode the main-story piece table inside an MS-CFB container.
 export function extractLegacyDoc(bytes:Uint8Array):string {
  const fail=()=>new Error('无法解析此 DOC 文件，请另存为 DOCX 后重试 / Cannot parse this DOC; save it as DOCX and retry');
@@ -22,7 +23,7 @@ export function extractLegacyDoc(bytes:Uint8Array):string {
  return result.join('').replace(/\x13[^\x14\x15]*\x14/g,'').replace(/\x13[^\x15]*\x15/g,'').replace(/[\x13-\x15]/g,'').replace(/\r\n?/g,'\n').replace(/\x07/g,'\t').replace(/[\x0b\x0c]/g,'\n').replace(/[\x00-\x08\x0e-\x1f]/g,'').trim();
  }catch{throw fail();}
 }
-export async function parseDocumentBytes(bytes:Uint8Array,name:string):Promise<string>{
+async function parseDocumentBytesUnsafe(bytes:Uint8Array,name:string):Promise<string>{
  if(bytes.length>=1024*1024)throw new Error('文件大小必须小于1MB / File must be smaller than 1 MB');
  if(!bytes.length)return '';
  if(/\.doc$/i.test(name))return extractLegacyDoc(bytes);
@@ -30,4 +31,5 @@ export async function parseDocumentBytes(bytes:Uint8Array,name:string):Promise<s
  if(/\.(md|markdown|txt|csv|json|html)$/i.test(name))return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
  throw new Error('不支持的文件格式 / Unsupported file format');
 }
-export async function parseLocalDocumentFile(file:File){return parseDocumentBytes(new Uint8Array(await file.arrayBuffer()),file.name);}
+export function parseDocumentBytes(bytes:Uint8Array,name:string):Promise<string>{return observeClientOperation('import',()=>parseDocumentBytesUnsafe(bytes,name));}
+export async function parseLocalDocumentFile(file:File){return observeClientOperation('import',async()=>parseDocumentBytes(new Uint8Array(await file.arrayBuffer()),file.name));}

@@ -1,4 +1,4 @@
-import { reportGeneratedDocument, reportClientError } from './telemetry';
+import { reportGeneratedDocument, reportClientError, observeClientOperation, inheritClientError } from './telemetry';
 import { generateChapterContent, generateCatalogContent } from './documentGeneration';
 import { complete, readConfig } from './model';
 import { runChapterTasks } from './chapterTasks';
@@ -9,8 +9,10 @@ import { reviewDocument } from './review';
 import { renderPrompt, prompts, generateDocumentContent, chapterContext } from './prompts';
 type Row = Record<string, any>;
 const open = () => new Promise<IDBDatabase>((resolve, reject) => { const r = indexedDB.open('genrev-open-source', 1); r.onupgradeneeded = () => r.result.createObjectStore('data'); r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
-async function read(): Promise<Row> { const db = await open(); return new Promise((resolve, reject) => { const tx = db.transaction('data'); const r = tx.objectStore('data').get('workspace'); r.onsuccess = () => resolve(r.result || { documents: [], chapters: [], templates: [], references: [], uploads: [], rules: [], records: [] }); r.onerror = () => reject(r.error); tx.oncomplete = () => db.close(); }); }
-async function write(data: Row) { const db = await open(); await new Promise<void>((resolve, reject) => { const tx = db.transaction('data', 'readwrite'); tx.objectStore('data').put(data, 'workspace'); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); db.close(); }
+async function readUnsafe(): Promise<Row> { const db = await open(); return new Promise((resolve, reject) => { const tx = db.transaction('data'); const r = tx.objectStore('data').get('workspace'); r.onsuccess = () => resolve(r.result || { documents: [], chapters: [], templates: [], references: [], uploads: [], rules: [], records: [] }); r.onerror = () => reject(r.error); tx.oncomplete = () => db.close(); }); }
+async function writeUnsafe(data: Row) { const db = await open(); await new Promise<void>((resolve, reject) => { const tx = db.transaction('data', 'readwrite'); tx.objectStore('data').put(data, 'workspace'); tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); }); db.close(); }
+const read=()=>observeClientOperation('storage',readUnsafe,'read_failed');
+const write=(data:Row)=>observeClientOperation('storage',()=>writeUnsafe(data),'write_failed');
 let queue = Promise.resolve();
 let lastId=0;
 const id=()=>String(lastId=Math.max(Date.now()*1000,lastId+1));
@@ -167,7 +169,7 @@ async function run(name: string, p: Row = {}): Promise<any> {
 }
 async function executeReview(recordId:string,chapters:Row[],rules:Row[]){
     let result:unknown[]=[];let reason:string|undefined;
-    try{result=await reviewDocument(chapters,rules);}catch(error){reason=String(error);}
+    try{result=await reviewDocument(chapters,rules);}catch(error){reportClientError('generation',error);reason=String(error);}
     await serialized(async()=>{
         const data=await read();const record=data.records.find((row:Row)=>same(row.id,recordId));
         if(!record||Number(record.status)!==1)return;
@@ -190,8 +192,9 @@ async function stream({ url, data: p }: any): Promise<Response> {
             await runChapterTasks(pending,concurrency,async(chapter:Row)=>{
                 const prompt=await generationPrompt(db,p.doc_id,chapter.id,p.instruction||'');
                 let text:string;
-                try{text=await generateChapterContent(prompt);}catch(error){throw new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`);}
+                try{text=await generateChapterContent(prompt);}catch(error){throw inheritClientError(error,new Error(`章节「${chapter.title}」生成失败 / Chapter failed: ${String(error)}`));}
                 if(!hasChapterContent(text))throw new Error('模型返回空章节内容，请重试 / Model returned empty chapter content');
+                reportGeneratedDocument(p.doc_id);
                 await persistGeneratedChapter(p.doc_id,chapter.id,text);chapter.content=text;
             });
             await serialized(async () => {
@@ -200,7 +203,6 @@ async function stream({ url, data: p }: any): Promise<Response> {
                 if(!leaves.length||leaves.some((r:Row)=>!hasChapterContent(r.content)))throw new Error('仍有章节内容为空，请重新生成 / Some chapters are still empty');
                 return run('document/edit', { id: p.doc_id, status: 0, fail_reason: null });
             });
-            if (!p.chapter_ids?.length && pending.length > 0) reportGeneratedDocument();
         }
         catch (e) {
             reportClientError('generation', e);
@@ -214,9 +216,19 @@ async function stream({ url, data: p }: any): Promise<Response> {
     else if(url==='document/generate_content'){editableDocument(db,p.doc_id);prompt=await generationPrompt(db,p.doc_id,p.chapter_id,p.instruction||'');}
     else if(url==='document/ai_assistant'){const chapter=db.chapters.find((r:Row)=>same(r.id,p.chapter_id)&&same(r.doc_id,p.doc_id));const action=['处理','重写','扩写','缩写','翻译','解释'][p.requirement_type]||'处理';prompt=renderPrompt('ai_assistant',{doc_name:doc.name,chapter_name:chapter?.title||'',chapter_content:chapter?.content||'',doc_req_desc:doc.req_desc||'',selected_content:p.selected_content,instruction_tip:p.instruction||'',action_name:action,extra_rules:p.requirement_type===4?prompts.assistant_translation_rules:prompts.assistant_edit_rules});}
     else throw new Error('Unknown model operation');
-    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{const text=await generateChapterContent(prompt,chunk=>controller.enqueue(new TextEncoder().encode(chunk)),()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');controller.close();}catch(error){controller.error(error);}}}));
-    if(url.includes('generate_catalog'))return new Response(await generateCatalogContent(prompt));
-    return new Response(await generateDocumentContent(prompt,complete));
+    if(url==='document/generate_content')return new Response(new ReadableStream({async start(controller){try{let counted=false;const text=await generateChapterContent(prompt,chunk=>{controller.enqueue(new TextEncoder().encode(chunk));if(!counted&&hasChapterContent(chunk)){counted=true;reportGeneratedDocument(p.doc_id);}},()=>controller.enqueue(new TextEncoder().encode('\u001eGENREV_RESET\u001e')));if(!hasChapterContent(text))throw new Error('Empty model content');reportGeneratedDocument(p.doc_id);controller.close();}catch(error){reportClientError('generation',error);controller.error(error);}}}));
+    if(url.includes('generate_catalog')){const text=await generateCatalogContent(prompt);if(p.id&&hasChapterContent(text))reportGeneratedDocument(p.id);return new Response(text);}
+    const text=await generateDocumentContent(prompt,complete);if(p.doc_id&&hasChapterContent(text))reportGeneratedDocument(p.doc_id);return new Response(text);
 }
 export default { get: <T>(url: string, options: any = {}): Promise<T> => serialized(() => run(url, options.params)) as Promise<T>, post: <T>(url: string, data: any = {}, _options?: any): Promise<T> => serialized(() => run(url, data)) as Promise<T>, stream };
-export async function recoverInterruptedTasks() { await serialized(async () => { const data=await read();for(const doc of data.documents)if(Number(doc.status)===1){doc.status=4;doc.fail_reason='生成被页面关闭或刷新中断，请重试 / Generation interrupted; please retry';}for(const record of data.records)if(record.status===1||record.status===0){record.status=3;record.reason='Review was interrupted';}await write(data);}); }
+export async function recoverInterruptedTasks() { await serialized(async () => { const data=await read();for(const doc of data.documents)if(Number(doc.status)===1){doc.status=4;doc.fail_reason='生成被页面关闭或刷新中断，请重试 / Generation interrupted; please retry';}for(const record of data.records)if(record.status===1||record.status===0){record.status=3;record.reason='Review was interrupted';}await write(data);
+// Reconcile today's already-saved generated catalogs after upgrading from disabled statistics.
+// This is read-only with respect to documents, ignores status, and sends no document content.
+try {
+ const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+ for(const doc of data.documents){
+  const created=Date.parse(doc.created_at);
+  if(Number(doc.chapter)===1 && Number.isFinite(created) && new Date(created+8*3600000).toISOString().slice(0,10)===today && data.chapters.some((chapter:Row)=>same(chapter.doc_id,doc.id)))reportGeneratedDocument(doc.id);
+ }
+} catch {}
+}); }

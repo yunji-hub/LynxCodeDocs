@@ -1,5 +1,4 @@
 const { app, BrowserWindow, protocol, net, shell, ipcMain, nativeTheme, powerMonitor, dialog, Menu } = require('electron');
-const { createTelemetry } = require('./telemetry.cjs');
 let telemetry;
 const path = require('node:path');
 const smoke=app.commandLine.hasSwitch('smoke-test');
@@ -22,7 +21,7 @@ ipcMain.on('appearance:theme', (event, mode) => {
 app.whenReady().then(()=>{
  Menu.setApplicationMenu(null);
  protocol.handle('app',request=>{const url=new URL(request.url);const root=path.resolve(__dirname,'../dist');const file=path.resolve(root,'.'+decodeURIComponent(url.pathname));if(url.host!=='genrev'||!file.startsWith(root+path.sep))return new Response('Forbidden',{status:403});return net.fetch(pathToFileURL(file).toString())});
- try { telemetry = createTelemetry({app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow}); } catch {}
+ try { telemetry = require('./telemetry.cjs').createTelemetry({app, net, powerMonitor, dialog, shell, ipcMain, BrowserWindow}); } catch {}
  createWindow();app.on('activate',()=>{if(!BrowserWindow.getAllWindows().length)createWindow()});
 });
 app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit()});

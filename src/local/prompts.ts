@@ -1,3 +1,4 @@
+import { reportClientError } from './telemetry';
 import prompts from './prompts.json';
 // Synced from genrev_python test: common/document_prompts.py (c80ff1b).
 export const DOCUMENT_SYSTEM_MESSAGE=prompts.document_system+'\n'+prompts.generation_rules;
@@ -38,7 +39,7 @@ export async function generateDocumentContent(prompt:string,complete:(prompt:str
    const instruction=limitRetries&&!preserveDetail ? '\nOutput a complete, concise response. Limit the response to '+(limitRetries===1?'1200':'600')+' words or Chinese characters. Summarize details and finish all sections within this limit.' : '';
    const value=sanitizeDocumentContent(await complete(prompt+instruction));
    if(!containsDocumentReasoning(value))return value;
-   if(++reasoningRetries>=2)throw new Error('模型连续输出思考过程，已拒绝保存 / Model repeatedly returned reasoning; content was not saved');
+   if(++reasoningRetries>=2){const error=new Error('模型连续输出思考过程，已拒绝保存 / Model repeatedly returned reasoning; content was not saved');reportClientError('model_response',error,'invalid_format');throw error;}
   }catch(error){if(error instanceof Error&&(error.name==='ModelOutputLimitError'||error.message==='Model output exceeded token limit')&&limitRetries<limitRetryBudget){limitRetries++;continue;}throw error;}
  }
 }
