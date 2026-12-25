@@ -6,3 +6,26 @@
 The desktop additionally posts `/api/v1/reports/generated` every five minutes using its own project token. Items contain a SHA256 object identifier, name, project/document kind, and first/latest generation timestamps. Source code, document bodies and model responses are excluded. Retries reuse the same per-instance, per-object and per-Beijing-day identity; they never inflate the existing daily counter. Metadata names can be updated without adding to that counter.
 
 The persistent queue retains up to 10,000 item/day records for 90 days, sends batches of 50 and processes at most 1,000 records per reporting interval. Failed batches remain pending with the existing timeout and retry backoff. Missing IPC, offline operation and reporting failures never block the generation workflow. Older daily counts cannot manufacture missing historical item details. The admin's instance detail page shows item metadata for the selected usage date.
+
+## 管理后台错误展示规范
+
+固定八种错误类型：桌面程序、模型请求、模型返回、版本更新、存储、导入导出、文档生成、项目生成。类型、原因、实际诊断分列展示。
+
+为兼容已安装的客户端，上报 message 码及数据库原始记录保持不变，后台展示映射如下：
+
+| message 前缀 | 展示类型 |
+| --- | --- |
+| runtime / unhandled / render | 桌面程序 |
+| model_request | 模型请求 |
+| model_response | 模型返回 |
+| update | 版本更新 |
+| storage | 存储 |
+| import / export | 导入导出 |
+| generation，project=lynxcodedocs | 文档生成 |
+| generation，project=lynxcode | 项目生成 |
+
+项目生成的 command_failed、preview_failed、runtime_failed 原因统一展示为「项目运行错误」，stack 保留已脱敏的实际错误和调用位置。compile_failed、dependency_missing、build_failed 仍分别为代码编译失败、模块 / 依赖缺失、项目构建失败，不改写成运行错误。
+
+后台接入说明提供每一类型对应的原因与含义。原因说明是接入规范，并不代表历史客户端已经能捕获每一种细分原因。未识别的历史类型在展示时归入桌面程序，原因无法确定时显示「具体原因未识别」，不伪造诊断；API 分类码与 CSV 原始字段继续保留，便于追溯。
+
+捕获及上报使用异步队列、每5分钟发送、超时及退避重试；上报链路故障不得影响业务。模型请求 / 返回保持安全分类码，不上传模型原文、提示词或密钥。
