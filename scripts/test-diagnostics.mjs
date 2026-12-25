@@ -83,6 +83,7 @@ globalThis.fetch=async()=>new Response(JSON.stringify({choices:[{message:{conten
 assert.equal(await model.complete('test'),'Successful content');await drain();
 
 // Real IndexedDB, parsing and export entry points with a broken reporting bridge.
+localStorage.setItem('open-core-model-display-labels',JSON.stringify(Object.fromEntries(Array.from({length:4},(_,i)=>['OpenAI\0actual-model-'+i,'Displayed model '+i]))));
 const serviceBundle=await build({entryPoints:['src/local/service.ts'],bundle:true,platform:'node',format:'cjs',write:false,packages:'external'});
 const serviceContext={module:{exports:{}},require:createRequire(import.meta.url),indexedDB,window,localStorage,sessionStorage,WeakSet,Set,setTimeout,clearTimeout,Date,Response,ReadableStream,TextEncoder,TextDecoder,AbortSignal,URL,Event,console};
 vm.runInNewContext(serviceBundle.outputFiles[0].text,serviceContext);
@@ -127,7 +128,7 @@ try {
  assert(requests.some(url=>url.endsWith('/reports/errors')));assert(!JSON.stringify(saved).includes('SECRET'));
 
  // Four documents across catalog, single, selected-batch and full generation paths.
- window.openCore={report:(type,kind,detail,models)=>ipcMain.emit('open-core:event',event,{type,kind,detail,models})};
+ window.openCore={report:(type,kind,detail,models,modelLabels)=>ipcMain.emit('open-core:event',event,{type,kind,detail,models,modelLabels})};
  serviceContext.fetch=async(_url,options)=>{model.saveProvider('OpenAI',{model:'changed-after-request'});return JSON.parse(options.body).stream
   ?new Response('data: '+JSON.stringify({choices:[{delta:{content:'Generated text'}}]})+'\n\ndata: [DONE]\n\n')
   :new Response(JSON.stringify({choices:[{message:{content:'Generated text'}}]}));};
@@ -154,6 +155,7 @@ try {
  counted=JSON.parse(fs.readFileSync(stateFile));assert.equal(Object.values(counted.days)[0].generated_count,7,'chapters and retries do not inflate document totals');
  for(let i=0;i<4;i++)assert(Object.values(counted.items).some(item=>item.title==='Generated '+i),'actual document generation must report its name');
  for(let i=0;i<4;i++)assert.deepEqual(Object.values(counted.items).find(item=>item.title==='Generated '+i).models,['actual-model-'+i]);
+ for(let i=0;i<4;i++)assert.equal(Object.values(counted.items).find(item=>item.title==='Generated '+i).model_labels['actual-model-'+i],'Displayed model '+i);
  const originalItem=Object.values(counted.items).find(item=>item.title==='Generated 0');
  const originalGeneratedAt=originalItem.generated_at,originalLastAt=originalItem.last_generated_at;
  await service.post('document/edit',{id:documentIds[0],name:'Renamed document 0'});await drain();

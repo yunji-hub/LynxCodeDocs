@@ -2,7 +2,7 @@ import { complete, readConfig } from './model';
 import { generateDocumentContent, prompts } from './prompts';
 import { modelPolicy } from './modelPolicy';
 
-export async function generateChapterContent(prompt:string,onChunk?:(text:string)=>void,onRetry?:()=>void,onModel?:(model:string)=>void){
+export async function generateChapterContent(prompt:string,onChunk?:(text:string)=>void,onRetry?:()=>void,onModel?:(model:string,label?:string)=>void){
  const config=readConfig();
  const tuned=['Kimi','Qwen'].includes(config.provider||'');
  const policy=modelPolicy(config.provider||'',config.model);
@@ -18,7 +18,7 @@ export async function generateChapterContent(prompt:string,onChunk?:(text:string
  },tuned,policy.legacy&&policy.legacy.output===policy.legacy.retry?0:undefined);
 }
 
-export async function generateCatalogContent(prompt:string,onModel?:(model:string)=>void){
+export async function generateCatalogContent(prompt:string,onModel?:(model:string,label?:string)=>void){
  const config=readConfig();
  const legacy=modelPolicy(config.provider||'',config.model).legacy;
  if(legacy){const input=prompt.startsWith(prompts.generation_rules+'\n\n')?prompt.slice(prompts.generation_rules.length+2):prompt;return generateDocumentContent(input+'\n仅输出最多三级 Markdown 标题，按需求覆盖范围细分可独立撰写的主题。用户的章节数量和排除项优先，不添加无关功能，不输出正文或解释。',text=>complete(text,{onModel,maxTokens:legacy.output,system:'只输出符合目标文档需求的 Markdown 目录标题。\n'+prompts.generation_rules}),true,0);}

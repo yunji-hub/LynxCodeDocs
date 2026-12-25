@@ -1,3 +1,4 @@
+import { rememberModelLabels } from '@/local/modelDisplay';
 import Select from './BoundedModelSelect';
 import { useEffect, useState } from 'react';
 import { Modal, Input, Button, Tooltip, App } from 'antd';
@@ -28,6 +29,7 @@ export default function Settings(){
  const openSettings=()=>{const name=readSettings().provider;const config=readProvider(name);setProvider(name);setModel(config.model);setApiKey(config.apiKey);setBaseUrl(config.baseUrl);setRevision(v=>v+1);setOpen(true);};
  useEffect(()=>{window.addEventListener('genrev-open-settings',openSettings);return()=>window.removeEventListener('genrev-open-settings',openSettings);},[]);
  const options=models.filter(m=>m.provider===provider).map(m=>({value:m.name,label:m.label||m.name}));if(!options.some(m=>m.value===model))options.unshift({value:model,label:model||t('暂无可用模型')});
+ useEffect(()=>{if(!open)return;rememberModelLabels([{provider,name:model,label:models.find(m=>m.provider===provider&&m.name===model)?.label||model}]);},[open,models,provider,model]);
  return <><Tooltip title={t('系统设置')}><button className="settings-trigger" aria-label={t('系统设置')} onClick={openSettings}><Gear size={21} weight="regular"/></button></Tooltip>
  <Modal open={open} onCancel={()=>setOpen(false)} footer={null} width={680} centered className="system-settings-modal" closeIcon={<X size={20}/>} title={<div className="settings-heading"><span className="settings-heading-icon"><GearSix size={23}/></span><div><h2>{t('系统设置')}</h2><p>{t('配置模型服务商、语言与外观')}</p></div></div>}>
  <div className="settings-tabs"><span><Sparkle size={17}/>{t('模型服务商')}</span></div>

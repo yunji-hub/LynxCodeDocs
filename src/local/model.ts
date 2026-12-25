@@ -1,3 +1,4 @@
+import { modelDisplayName } from './modelDisplay';
 import { reportClientError, observeClientOperation } from './telemetry';
 import { beginGeneration } from './generationGuard';
 import { modelPolicy } from './modelPolicy';
@@ -9,7 +10,7 @@ export const PROVIDER_LIST = catalog;
 export const PROVIDER_URLS:Record<string,string> = {Anthropic:'https://api.anthropic.com/v1',OpenAI:'https://api.openai.com/v1',Google:'https://generativelanguage.googleapis.com/v1beta',Cohere:'https://api.cohere.com/v2',OpenRouter:'https://openrouter.ai/api/v1',Groq:'https://api.groq.com/openai/v1',HuggingFace:'https://router.huggingface.co/v1',xAI:'https://api.x.ai/v1',Deepseek:'https://api.deepseek.com/v1',Mistral:'https://api.mistral.ai/v1',Together:'https://api.together.xyz/v1',Kimi:'https://api.moonshot.cn/v1',Qwen:'https://dashscope.aliyuncs.com/compatible-mode/v1',Ollama:'http://localhost:11434',LMStudio:'http://localhost:1234',OpenAILike:''};
 export const CUSTOM_URL_PROVIDERS=['Ollama','LMStudio','OpenAILike'];
 const reportedLimits=new Map<string,number>();
-export interface ModelConfig {provider?:string;baseUrl:string;apiKey:string;model:string}
+export interface ModelConfig {modelLabel?:string;provider?:string;baseUrl:string;apiKey:string;model:string}
 interface Settings {provider:string;providers:Record<string,{baseUrl:string;apiKey:string;model:string}>}
 function json(key:string,fallback:any){try{return JSON.parse(localStorage.getItem(key)||'null')||fallback}catch{return fallback}}
 export function readSettings():Settings {
@@ -21,7 +22,7 @@ export function readSettings():Settings {
 export function readProvider(provider:string){return readSettings().providers[provider]||{baseUrl:PROVIDER_URLS[provider]||'',apiKey:'',model:PROVIDER_LIST.find(p=>p.name===provider)?.staticModels[0]?.name||''}}
 export function selectProvider(provider:string){const settings=readSettings();settings.provider=provider;settings.providers[provider]??=readProvider(provider);localStorage.setItem('genrev-model-settings',JSON.stringify(settings));}
 export function saveProvider(provider:string,patch:Partial<Omit<ModelConfig,'provider'>>){const settings=readSettings();settings.providers[provider]={...readProvider(provider),...patch};localStorage.setItem('genrev-model-settings',JSON.stringify(settings));}
-export function readConfig():ModelConfig {const provider=readSettings().provider;return {provider,...readProvider(provider)}}
+export function readConfig():ModelConfig {const provider=readSettings().provider,config=readProvider(provider);return {provider,...config,modelLabel:modelDisplayName(provider,config.model,PROVIDER_LIST.find(p=>p.name===provider)?.staticModels.find(m=>m.name===config.model)?.label)}}
 export function hasModelConfiguration(config:ModelConfig=readConfig()):boolean {
  if(!config.model?.trim() || !config.baseUrl?.trim())return false;
  try{if(!['http:','https:'].includes(new URL(config.baseUrl).protocol))return false;}catch{return false;}
@@ -43,7 +44,7 @@ export async function getProviderModels(provider:string):Promise<ModelInfo[]>{
  return models.length?uniqueModels(models):fallback;
  }catch(error){reportClientError('model_request',error);return fallback;}
 }
-export interface CompletionOptions {onModel?:(model:string)=>void;system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
+export interface CompletionOptions {onModel?:(model:string,label?:string)=>void;system?:string;maxTokens?:number;temperature?:number;onChunk?:(text:string)=>void}
 export async function complete(prompt:string,options:CompletionOptions={}):Promise<string>{
  const config=readConfig(),policy=modelPolicy(config.provider||'',config.model);
  options={maxTokens:policy.kimiReasoning||policy.qwenReasoning?16384:8192,...options};
@@ -81,7 +82,7 @@ async function requestCompletion(prompt:string,options:CompletionOptions):Promis
  if(provider==='Qwen'&&reportedLimits.has(capKey))body.max_tokens=Math.min(body.max_tokens||8192,reportedLimits.get(capKey)!);
  const signal=AbortSignal.timeout(180000);
  const send=()=>observeClientOperation('model_request',()=>fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal}));
- try{options.onModel?.(config.model);}catch{}
+ try{options.onModel?.(config.model,config.modelLabel);}catch{}
  let response=await send();
  if(!response.ok){
   const detail=await response.text();const limit=provider==='Qwen'&&response.status===400?reportedOutputLimit(detail):undefined;

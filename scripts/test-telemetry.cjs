@@ -53,10 +53,10 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
  const item=Object.values(saved.items).find(item=>item.title==='Updated generated name'&&item.usage_date===Object.keys(saved.days).sort().at(-1));
  const firstTime=item.generated_at;
- ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name',models:['kimi-k2.6','sk-do-not-send','qwen3.5-plus','kimi-k2.6']});
+ ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name',models:['kimi-k2.6','sk-do-not-send','qwen3.5-plus','kimi-k2.6'],modelLabels:{'kimi-k2.6':'Kimi K2.6','qwen3.5-plus':'Qwen 3.5 Plus','unknown':'Must not send'}});
  saved=JSON.parse(fs.readFileSync(file));
  let current=Object.values(saved.items).find(item=>item.title==='Updated generated name'&&item.usage_date===Object.keys(saved.days).sort().at(-1));
- assert.deepEqual(current.models,['kimi-k2.6','qwen3.5-plus']);assert.equal(current.generated_at,firstTime);
+ assert.deepEqual(current.models,['kimi-k2.6','qwen3.5-plus']);assert.deepEqual(current.model_labels,{'kimi-k2.6':'Kimi K2.6','qwen3.5-plus':'Qwen 3.5 Plus'});assert.equal(current.generated_at,firstTime);
  ipcMain.emit('open-core:event',event,{type:'generated',kind:'document-1',detail:'Updated generated name',models:['deepseek-chat']});
  await flush();await settle();
  const modelReport=requests.filter(r=>r.url.endsWith('/reports/generated')).at(-1);
@@ -74,6 +74,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
  await flush();await settle();
  assert(requests.filter(r=>r.url.endsWith('/reports/generated')).some(r=>JSON.parse(r.options.body).items.some(i=>i.title==='Renamed actual project')));
 
+ assert(JSON.parse(modelReport.options.body).items.some(i=>i.model_labels['kimi-k2.6']==='Kimi K2.6'));
  const count=requests.length;ipcMain.emit('open-core:event',{sender,senderFrame:{}},{type:'generated',kind:'document-1'});assert.equal(requests.length,count);
  console.log('PASS: five-minute batching, offline isolation/retry, persistent counters, Beijing rollover, sanitized errors, trusted IPC');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>fs.rmSync(dir,{recursive:true,force:true}));
